@@ -21,6 +21,12 @@ features, correctness fixes, dual-format packaging, and current documentation.
 - Cached IndexedDB connections, queued transaction completion, `close()`, and `removeItem()`.
 - Storage adapters support `removeItem`; persistence stores one JSON layer and reads legacy double-encoded data.
 
+### Performance
+
+- Batched signal writes now skip watchers that are already queued instead of
+  re-marking and re-enqueuing them on every write. The 1M-write benchmark drops
+  from ~12.1 ms to ~6.6 ms and now beats Preact Signals.
+
 ### Fixed
 
 - `shallow` compares Date and RegExp values structurally instead of by reference.

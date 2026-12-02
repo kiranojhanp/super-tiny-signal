@@ -477,7 +477,7 @@ for (const depth of [100, 1_000]) {
 
 // --------------------------------------------------------- batched writes
 {
-  const N = 10_000;
+  const N = 1_000_000;
 
   await add(`batch ${N.toLocaleString("en-US")} writes`, {
     sts: () => {

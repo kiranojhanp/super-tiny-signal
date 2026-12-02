@@ -85,6 +85,10 @@ export function writeValue(s: ReactiveNode, value: unknown): boolean {
     const n = e.to;
     const f = n.flags;
 
+    // Once a watcher is queued it has already observed this batch. Re-marking
+    // it on every write is wasted work; it will read the latest value at flush.
+    if ((f & NodeFlag.Queued) !== 0) continue;
+
     if ((f & NodeFlag.Busy) !== 0) {
       
       if ((f & NodeFlag.Stale) === 0) {

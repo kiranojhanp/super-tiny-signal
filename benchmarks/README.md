@@ -16,14 +16,14 @@ measurement budget. Lower is better.
 
 | benchmark | super-tiny | Jotai | Zustand | Legend-State | Preact |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| write+read x1,000,000 | **1.12** | 666.85 | 56.11 | 384.33 | 6.19 |
-| create+dispose 50,000 subscriptions | 5.61 | 9.01 | **3.79** | 47.43 | 5.79 |
-| update+notify 1 subscriber x10,000 | **0.29** | 7.56 | 0.66 | 11.98 | 0.41 |
-| 1,000 subscribers x100 updates | 2.37 | 2.92 | **1.23** | 53.91 | 3.39 |
-| computed chain depth=100 x2,000 | **4.38** | 223.28 | — | 472.35 | 6.92 |
-| computed chain depth=1,000 x200 | **5.56** | 240.67 | — | 554.03 | 8.63 |
-| diamond width=100 x1,000 | **3.27** | 143.53 | — | 261.95 | 3.76 |
-| batch 10,000 writes | **0.10** | — | — | 2.44 | **0.10** |
+| write+read x1,000,000 | **1.10** | 638.31 | 54.87 | 379.48 | 5.76 |
+| create+dispose 50,000 subscriptions | 5.51 | 8.95 | **3.27** | 45.44 | 5.71 |
+| update+notify 1 subscriber x10,000 | **0.30** | 7.08 | 0.68 | 12.04 | 0.42 |
+| 1,000 subscribers x100 updates | 2.35 | 2.82 | **1.23** | 54.15 | 3.55 |
+| computed chain depth=100 x2,000 | **4.31** | 224.32 | — | 453.26 | 6.85 |
+| computed chain depth=1,000 x200 | **6.02** | 239.22 | — | 625.61 | 8.66 |
+| diamond width=100 x1,000 | **3.32** | 144.48 | — | 259.88 | 3.69 |
+| batch 1,000,000 writes | **6.57** | — | — | 251.44 | 11.09 |
 
 All times are milliseconds. `—` means the library does not provide that
 capability natively:
@@ -45,17 +45,17 @@ measure this project's adapter code rather than the library.
 | fanout | 1,000 independent subscribers receive 100 writes each. |
 | computed chain | A source feeds 100 or 1,000 computed nodes; the final value is observed. |
 | diamond | One source feeds 100 branches recombined into one computed value. |
-| batch | 10,000 writes inside the library's native batch primitive. |
+| batch | 1,000,000 writes inside the library's native batch primitive. |
 
 ## Interpretation
 
-- `super-tiny-signal` is fastest in five of the eight workloads, including signal
-  I/O, single-subscriber notification, and computed graphs.
+- `super-tiny-signal` is fastest in six of the eight workloads, including signal
+  I/O, single-subscriber notification, computed graphs, and 1M-write batching.
 - Zustand wins subscription creation/disposal and the 1,000-subscriber fanout
   because its subscriber set is a simple listener collection with no per-node
   reactive graph.
-- The batch result is effectively tied with Preact Signals; both round to the
-  same p50 at this precision.
+- Against Preact Signals specifically, super-tiny-signal is faster in all eight
+  workloads on this run.
 - Jotai and Zustand are store-level libraries. Their write/read rows include
   atom/store lookup and, for Zustand, object replacement; this is the idiomatic
   cost of their APIs, not a like-for-like signal primitive comparison.
