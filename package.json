@@ -7,7 +7,7 @@
   "bugs": "https://github.com/kiranojhanp/super-tiny-signal/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kiranojhanp/super-tiny-signal.git"
+    "url": "https://github.com/kiranojhanp/super-tiny-signal"
   },
   "files": [
     "dist",
