@@ -12,13 +12,15 @@ export function createJSONStorage(
   storageFactory: () => Storage
 ): StorageAdapter {
   return {
-    getItem(key: string) {
+    // `async` so that synchronous failures (corrupt JSON, quota errors, a
+    // throwing storageFactory) surface as rejected promises, which `persist`
+    // routes to `onError`, instead of throwing out of the caller.
+    async getItem(key: string) {
       const item = storageFactory().getItem(key);
-      return Promise.resolve(item ? JSON.parse(item) : null);
+      return item ? JSON.parse(item) : null;
     },
-    setItem(key: string, value: unknown) {
+    async setItem(key: string, value: unknown) {
       storageFactory().setItem(key, JSON.stringify(value));
-      return Promise.resolve();
     },
   };
 }

@@ -10,7 +10,10 @@
     "url": "git+https://github.com/kiranojhanp/super-tiny-signal.git"
   },
   "files": [
-    "dist"
+    "dist",
+    "docs",
+    "benchmarks/README.md",
+    "tests/README.md"
   ],
   "license": "MIT",
   "author": "Kiran Ojha <kiranojha1226@gmail.com>",
@@ -19,15 +22,50 @@
     "build": "tsup",
     "test": "bun test",
     "test:watch": "bun test --watch",
+    "test:reliability": "bun test tests/reliability",
+    "test:security": "bun test tests/security",
+    "test:performance": "bun test tests/performance",
+    "test:react": "bun test tests/react",
+    "bench": "bun run benchmarks/native.bench.ts",
+    "bench:api": "bun run benchmarks/core.bench.ts",
     "release": "npx bumpp --commit --push --tag && npm publish"
   },
   "keywords": [
     "super-tiny-signal"
   ],
   "devDependencies": {
+    "@preact/signals-core": "1.14.5",
+    "@testing-library/react": "^16.3.3",
     "@types/bun": "^1.3.9",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "fast-check": "^4.11.0",
+    "happy-dom": "^21.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "reflex-quant": "1.3.2",
     "tsup": "^8.3.6",
     "typescript": "^5.7.3"
   },
-  "types": "dist/index.d.ts"
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js",
+      "default": "./dist/react/index.js"
+    }
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
 }

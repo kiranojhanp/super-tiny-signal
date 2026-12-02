@@ -40,10 +40,17 @@ export type GetState<T> = () => T;
 /**
  * The store type
  */
+export interface HydrationSignal {
+  readonly value: boolean;
+  peek(): boolean;
+}
+
 export type Store<T> = T & {
   getState: () => T;
   setState: SetState<T>;
   subscribe: (listener: (state: T) => void) => () => void;
+  /** Present when a persistence middleware hydrates asynchronously. */
+  readonly hydrated?: HydrationSignal | null;
 };
 
 export interface CreateStoreConfig<T> {
