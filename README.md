@@ -1,12 +1,13 @@
-![prapti](assets/banner.png)
+![super-tiny-signal](assets/banner.png)
 
-Tiny, framework-agnostic reactivity for TypeScript apps.
+Tiny, fast, framework-agnostic reactive state for TypeScript.
 
-If you want signal-style state without pulling in a full UI framework, this is for you.
+- Signals, computed values, effects, batching, and stores.
+- Optional React adapter via `super-tiny-signal/react`.
+- Persistence helpers for localStorage and IndexedDB.
+- No framework required; works with plain HTML and any renderer.
 
-[![npm version](https://img.shields.io/npm/v/super-tiny-signal.svg)](https://www.npmjs.com/package/super-tiny-signal) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
----
+[![npm version](https://img.shields.io/npm/v/super-tiny-signal.svg)](https://www.npmjs.com/package/super-tiny-signal) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/license/mit)
 
 ## Installation
 
@@ -14,164 +15,47 @@ If you want signal-style state without pulling in a full UI framework, this is f
 npm install super-tiny-signal
 ```
 
----
+React hooks are available from the optional subpath and require React 18 or newer:
 
-## Quick start
-
-```ts
-import { signal, derived, effect } from "super-tiny-signal";
-
-const [count, setCount] = signal(1);
-const doubled = derived(() => count() * 2);
-
-const stop = effect(() => {
-  console.log(`count=${count()} doubled=${doubled()}`);
-});
-
-setCount(2);
-stop();
+```bash
+npm install react
 ```
 
----
-
-## Why SuperTinySignal
-
-- Predictable updates: computed values invalidate immediately on writes.
-- Small API: learn the core in minutes and use only what you need.
-- TypeScript-first: strong inference for signals, stores, and helpers.
-- Framework-agnostic: works with plain HTML, custom renderers, or any framework.
-- Practical extras: store helpers, persistence middleware, and storage adapters.
-
----
-
-## Core API
-
-### Reactivity primitives
-
 ```ts
-import { signal, derived, effect, batch, bindText, bindAttr, on } from "super-tiny-signal";
-
-const [a, setA] = signal(1);
-const [b, setB] = signal(2);
-const sum = derived(() => a() + b());
-
-const dispose = effect(() => {
-  console.log("sum", sum());
-});
-
-batch(() => {
-  setA(10);
-  setB(20);
-});
-
-const output = document.createElement("p");
-bindText(output, () => `sum=${sum()}`);
-bindAttr(output, "data-ready", () => (sum() > 0 ? "yes" : null));
-on(document.body, "click", () => console.log("clicked body"));
-
-dispose();
+import { useSignalValue } from "super-tiny-signal/react";
 ```
 
-### Hook-style helpers (Framework Agnostic)
+## Benchmark
 
-```ts
-import { useState, useMemo, useEffect } from "super-tiny-signal";
+Native hot-loop comparison on Bun 1.2.19. Lower is better; values below `1.00x`
+mean super-tiny-signal is faster.
 
-const [count, setCount] = useState(0);
-const doubled = useMemo(() => count() * 2);
+| Workload | sts/preact | sts/reflex |
+| --- | ---: | ---: |
+| signal write+read ×1M | **0.18x** | 1.00x |
+| 100k effect create+dispose | **0.78x** | 1.78x |
+| update+notify 1 effect ×10k | **0.82x** | 1.10x |
+| 1,000 effects ×100 updates | **0.98x** | 1.15x |
+| computed chain depth=100 | **0.67x** | 0.96x |
+| computed chain depth=1,000 | **0.70x** | 1.20x |
+| diamond width=100 | **0.75x** | 1.11x |
+| batch 10k writes | **0.90x** | 1.72x |
 
-const stop = useEffect(() => {
-  console.log("doubled", doubled());
-});
-
-setCount((prev) => prev + 1);
-stop();
+```bash
+bun run bench
 ```
 
-### Store + persistence
-
-```ts
-import { createStore, persist, createJSONStorage } from "super-tiny-signal";
-
-const storage = createJSONStorage(() => localStorage);
-
-const store = createStore(
-  persist(
-    () => ({
-      count: 0,
-      theme: "light",
-    }),
-    { name: "counter", storage, version: 1 },
-  ),
-);
-
-store.setState({ theme: "dark" });
-console.log(store.getState().theme);
-```
-
-## Before vs after
-
-```ts
-// Before
-const count = signal(0);
-count.value = count.value + 1;
-effect(() => console.log(count.value));
-
-// After
-const [count, setCount] = signal(0);
-setCount((prev) => prev + 1);
-effect(() => console.log(count()));
-```
-
-- Less boilerplate: no repetitive `.value` in most reactive code.
-- Better vanilla DOM DX: direct `bindText`/`bindAttr`/`on` helpers, no VDOM.
-- Safer lifecycle: scope-aware cleanup when bound DOM nodes are removed.
-
----
+See [benchmark methodology and full results](benchmarks/README.md).
 
 ## Documentation
 
-- [Architecture overview](docs/README.md)
-- [Reactivity internals](docs/reactivity.md)
-- [Store and persistence](docs/store-and-persistence.md)
-- [Callable-signal migration guide](docs/migration/callable-signals.md)
-
----
-
-## Full exports
-
-```ts
-import {
-  signal,
-  derived,
-  computed,
-  effect,
-  batch,
-  createStore,
-  persist,
-  createJSONStorage,
-  createIndexedDBStorage,
-  useState,
-  useMemo,
-  useEffect,
-  bindText,
-  bindAttr,
-  on,
-  deepEqual,
-} from "super-tiny-signal";
-```
-
----
-
-## Development
-
-```bash
-npm run build
-bun test
-```
-
----
-
-## License
-
-[MIT](LICENSE)
+| Document | Contents |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Quick start, core API, hooks, stores, full exports, development commands |
+| [React integration](docs/react.md) | `useSignalValue`, `useSetSignal`, `Provider`, store hooks, selectors, Suspense, hydration, SSR |
+| [Reactivity internals](docs/reactivity.md) | Dependency tracking, versioned validation, batching, computed behavior, disposal |
+| [Store and persistence](docs/store-and-persistence.md) | `createStore`, subscriptions, `persist`, JSON and IndexedDB adapters |
+| [Signal API migration](docs/migration/callable-signals.md) | `.value`, tuple destructuring, computed cutoffs, synchronous effects |
+| [Benchmarks](benchmarks/README.md) | Methodology, native results, and API-adapter comparison |
+| [Tests](tests/README.md) | Reliability, security, performance, and React suites |
+| [Architecture overview](docs/README.md) | How the packages and modules fit together |
