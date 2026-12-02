@@ -1,199 +1,120 @@
-import { activeEffects, scheduleEffect } from "./effect.js";
-import { Signal } from "./signal.js";
+import type { EqualsFn } from "../types/index.js";
+import { NodeFlag } from "./reactive/graph.js";
+import { createReactiveNode } from "./reactive/graph.js";
+import { peekValue, readValue, trackSignal } from "./reactive/engine.js";
+import { effect, untracked } from "./effect.js";
 
-import type { DependencyNode, EqualsFn, ReactiveEffect } from "../types/index.js";
-import { defaultEquals } from "../utils/equality.js";
+const COMPUTED_BRAND = Symbol.for("super-tiny-signal");
 
-/***
- * ====================================================
- * Computed (Derived) Signal
- * ====================================================
- */
+export interface ComputedOptions<T> {
+  eager?: boolean;
+  equals?: EqualsFn<T>;
+}
 
 /**
- * Computed signals derive their value from a computation function.
- * They are lazy (recomputed on access if dependencies changed) and read‑only.
+ * A lazily evaluated, read-only signal backed by the reactive engine.
+ *
+ * `.value` is the hot path. `derived()` provides the historical callable form.
  */
-export class Computed<T> extends Signal<T> {
-  private computeFn: () => T;
-  private dirty: boolean = true;
-  private eager: boolean;
-  private isComputing: boolean = false; // Used to avoid re-entrant recomputations.
-  private sources: Set<DependencyNode> = new Set();
+export class Computed<T> {
+  /** @internal */
+  _node: ReturnType<typeof createReactiveNode>;
+  private _eagerDispose?: () => void;
 
-  // Create a stable callback as ReactiveEffect so that dependencies always subscribe to the same function.
-  private markDirtyEffect: ReactiveEffect;
+  /** Brand used to identify this library's computed values. */
+  declare readonly brand: typeof COMPUTED_BRAND;
 
-  constructor(
-    computeFn: () => T,
-    options?: { eager?: boolean; equals?: EqualsFn<T> }
-  ) {
-    const equals = options?.equals ?? defaultEquals;
-
-    // We start with a dummy value; it will be computed on first access.
-    super(undefined as unknown as T, equals);
-    this.computeFn = computeFn;
-
-    // Create the markDirty effect with proper ReactiveEffect structure
-    // NOTE: We mark it with a special flag to indicate it should run synchronously
-    this.markDirtyEffect = (() => {
-      if (!this.dirty) {
-        this.dirty = true;
-        if (this.eager && !this.isComputing) {
-          this.recompute();
-        }
-        // Schedule any effects that depend on this computed.
-        for (const eff of this._effects) {
-          if (eff !== this.markDirtyEffect) {
-            // If the downstream effect is also a sync effect (another computed's markDirty),
-            // call it synchronously to propagate dirty flags through the chain
-            const isSyncEffect = (eff as unknown as {sync?: boolean}).sync;
-            if (isSyncEffect) {
-              try {
-                eff();
-              } catch (error) {
-                console.error("Error in sync effect propagation:", error);
-              }
-            } else {
-              // Normal effects are scheduled async
-              scheduleEffect(eff);
-            }
+  constructor(fn: () => T, options?: ComputedOptions<T>) {
+    const equals = options?.equals;
+    const compute = equals
+      ? (previous: unknown) => {
+          const next = fn();
+          if (previous === undefined) return next;
+          try {
+            return equals(previous as T, next) ? previous : next;
+          } catch {
+            // A broken equality function must not break the graph.
+            return next;
           }
         }
-      }
-    }) as ReactiveEffect;
-    
-    this.markDirtyEffect.dependencies = new Set();
-    this.markDirtyEffect.disposed = false;
-    (this.markDirtyEffect as unknown as {sync?: boolean}).sync = true; // Mark as synchronous-only
+      : () => fn();
 
-    this.eager = options?.eager ?? false;
-    if (this.eager) {
-      this.recompute();
+    this._node = createReactiveNode(compute, undefined, NodeFlag.Dirty);
+
+    if (options?.eager) {
+      // A hidden subscriber keeps the computed hot. The kernel is otherwise
+      // lazy, which is the desired default.
+      this._eagerDispose = effect(() => {
+        void this.value;
+      });
     }
   }
 
-  /**
-   * Recompute the computed value.
-   * During computation, markDirtyEffect is pushed onto the activeEffects stack
-   * so that any signal read during the computation will subscribe to it.
-   * 
-   * This properly tracks dependencies and cleans up old ones.
-   */
-  private recompute(): void {
-    if (this.isComputing) return;
-    this.isComputing = true;
-
-    // Clean up old dependencies before recomputing
-    for (const source of this.sources) {
-      source.removeEffect(this.markDirtyEffect);
-    }
-    this.sources.clear();
-    this.markDirtyEffect.dependencies?.clear();
-
-    // Push markDirtyEffect onto the active effects stack
-    activeEffects.push(this.markDirtyEffect);
-
-    try {
-      const newValue = this.computeFn();
-      const hasChanged = this.dirty || !this.equals(this._value, newValue);
-      if (hasChanged) {
-        this._value = newValue;
-        // Notify effects that depend on this computed signal
-        const effectsToRun = Array.from(this._effects);
-        for (const effect of effectsToRun) {
-          if (effect.disposed) {
-            this.removeEffect(effect);
-          } else if (effect !== this.markDirtyEffect) {
-            scheduleEffect(effect);
-          }
-        }
-      }
-      this.dirty = false;
-
-      // Track the new sources (signals that were accessed during computation)
-      if (this.markDirtyEffect.dependencies) {
-        for (const dep of this.markDirtyEffect.dependencies) {
-          this.sources.add(dep);
-        }
-      }
-    } finally {
-      activeEffects.pop();
-      this.isComputing = false;
-    }
-  }
-
-  /**
-   * Accessing the value will trigger a recomputation if needed.
-   */
   get value(): T {
-    if (this.dirty) {
-      this.recompute();
+    try {
+      return readValue(this._node) as T;
+    } catch (error) {
+      // The kernel pulls before it tracks. If the pull threw, attach the
+      // dependency explicitly so a later input change can retry and recover.
+      trackSignal(this._node);
+      throw error;
     }
-    const currentEffect = activeEffects[activeEffects.length - 1];
-    if (currentEffect) {
-      this._effects.add(currentEffect);
-      if (currentEffect.dependencies) {
-        currentEffect.dependencies.add(this as Signal<unknown>);
-      }
-    }
-    return this._value;
   }
 
-  /**
-   * Computed signals are read‑only.
-   */
   set value(_: T) {
     throw new Error("Cannot set value of a computed signal");
   }
+
+  peek(): T {
+    return peekValue(this._node) as T;
+  }
+
+  subscribe(listener: (value: T) => void): () => void {
+    return effect(() => {
+      const value = this.value;
+      untracked(() => listener(value));
+    });
+  }
+
+  valueOf(): T {
+    return this.value;
+  }
+
+  toString(): string {
+    return String(this.value);
+  }
+
+  toJSON(): T {
+    return this.value;
+  }
+
+  dispose(): void {
+    this._eagerDispose?.();
+    this._eagerDispose = undefined;
+  }
 }
 
-export interface ComputedSignal<T> {
-  (): T;
-  readonly value: T;
-  peek(): T;
-  addEffect(effect: ReactiveEffect): void;
-  removeEffect(effect: ReactiveEffect): void;
-  toString(): string;
-}
+export type ComputedSignal<T> = Computed<T>;
 
-function createComputedSignal<T>(core: Computed<T>): ComputedSignal<T> {
-  const callable = function computedAccessor(): T {
-    return core.value;
-  } as ComputedSignal<T>;
-
-  Object.defineProperty(callable, "value", {
-    get() {
-      return core.value;
-    },
-    set() {
-      throw new Error("Cannot set value of a computed signal");
-    },
-    enumerable: true,
-    configurable: true,
-  });
-
-  callable.peek = () => core.peek();
-  callable.addEffect = (effect) => core.addEffect(effect);
-  callable.removeEffect = (effect) => core.removeEffect(effect);
-  callable.toString = () => core.toString();
-
-  return callable;
-}
+// Shared prototype brand.
+(Computed.prototype as unknown as { brand: symbol }).brand = COMPUTED_BRAND;
 
 /**
- * Helper to create a new computed signal.
+ * Create a computed signal.
  */
 export function computed<T>(
   computeFn: () => T,
-  options?: { eager?: boolean; equals?: EqualsFn<T> }
-): ComputedSignal<T> {
-  return createComputedSignal(new Computed(computeFn, options));
+  options?: ComputedOptions<T>
+): Computed<T> {
+  return new Computed(computeFn, options);
 }
 
+/**
+ * Historical callable helper: `const doubled = derived(() => count() * 2)`.
+ */
 export function derived<T>(
   computeFn: () => T,
-  options?: { eager?: boolean; equals?: EqualsFn<T> }
+  options?: ComputedOptions<T>
 ): () => T {
   const memo = computed(computeFn, options);
   return () => memo.value;

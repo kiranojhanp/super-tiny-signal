@@ -1,11 +1,14 @@
 import { GetState, PersistenceOptions, SetState } from "../types";
+import { HYDRATED_SIGNAL, SET_STATE_OVERRIDE } from "../store/internal.js";
+import { Signal } from "../core/signal.js";
 
 /**
  * Persistence middleware that wraps an initializer to automatically save and load state.
  *
  * This middleware handles:
  * - Asynchronous state hydration from storage
- * - Race condition prevention (queues updates during hydration)
+ * - Race condition prevention (updates made during hydration are applied
+ *   immediately and replayed on top of the stored state once it has loaded)
  * - Version support for migrations
  * - Error handling with optional callbacks
  * - Hydration completion notification
@@ -44,15 +47,38 @@ export function persist<T>(
 
     // Track hydration state to prevent race conditions
     let isHydrated = false;
+    // True once stored state has been applied to the store. Only then do the
+    // updates made during hydration need replaying, because loading overwrote them.
+    let storedStateApplied = false;
     let pendingUpdates: Array<Partial<T> | ((state: T) => Partial<T>)> = [];
+    const hydrated = new Signal(false);
+
+    /**
+     * Finish hydration: replay updates made while loading (only needed if the
+     * stored state overwrote them) and persist the result.
+     */
+    function flushPendingUpdates(): void {
+      if (pendingUpdates.length === 0) return;
+      const updates = pendingUpdates;
+      pendingUpdates = [];
+      if (storedStateApplied) {
+        for (const update of updates) {
+          set(update);
+        }
+      }
+      saveToStorage(get());
+    }
 
     /**
      * Helper to save state to storage with error handling
      */
     function saveToStorage(state: T): void {
       const data = { version, state };
-      storage
-        .setItem(name, JSON.stringify(data))
+      // Wrapped in a promise so adapters that throw synchronously (or a failing
+      // JSON.stringify) are reported through onError instead of escaping.
+      new Promise<void>((resolve) =>
+        resolve(storage.setItem(name, JSON.stringify(data)))
+      )
         .catch((err) => {
           if (onError) {
             onError(err instanceof Error ? err : new Error(String(err)), "save");
@@ -63,8 +89,7 @@ export function persist<T>(
     }
 
     // Attempt to load persisted state asynchronously
-    storage
-      .getItem(name)
+    new Promise<unknown>((resolve) => resolve(storage.getItem(name)))
       .then((storedValue) => {
         if (storedValue) {
           try {
@@ -87,6 +112,7 @@ export function persist<T>(
               // Don't load old version data - use default state
             } else {
               // Apply the loaded state
+              storedStateApplied = true;
               set(loadedState);
             }
           } catch (e) {
@@ -104,16 +130,9 @@ export function persist<T>(
         const currentState = get();
         onHydrated?.(currentState);
 
-        // Apply any updates that occurred during hydration
-        if (pendingUpdates.length > 0) {
-          for (const update of pendingUpdates) {
-            set(update);
-          }
-          pendingUpdates = [];
-
-          // Save the state after applying pending updates
-          saveToStorage(get());
-        }
+        // Replay/persist any updates that occurred during hydration
+        flushPendingUpdates();
+        hydrated.value = true;
       })
       .catch((err) => {
         // Even on error, mark as hydrated to allow the app to continue
@@ -125,32 +144,43 @@ export function persist<T>(
           console.error(`[persist:${name}] Failed to load state:`, error);
         }
 
-        // Apply pending updates even on load error
-        if (pendingUpdates.length > 0) {
-          for (const update of pendingUpdates) {
-            set(update);
-          }
-          pendingUpdates = [];
-          saveToStorage(get());
-        }
+        // Persist pending updates even on load error
+        flushPendingUpdates();
+        hydrated.value = true;
       });
 
     /**
      * Wrapped set function that persists every state update.
-     * Queues updates during hydration to prevent race conditions.
+     *
+     * Updates are always applied immediately, so get() and the UI never lag
+     * behind (and read-modify-write updates see each other). During hydration
+     * they are also remembered, so they can be replayed on top of the stored
+     * state and saved once it has loaded.
      */
     const persistentSet: SetState<T> = (partial) => {
+      set(partial);
       if (!isHydrated) {
-        // Queue the update if we're still loading
         pendingUpdates.push(partial);
       } else {
-        // Apply immediately if hydrated
-        set(partial);
         saveToStorage(get());
       }
     };
 
     // Initialize the store with the persistent set function
-    return initializer(persistentSet, get);
+    const state = initializer(persistentSet, get);
+
+    // Let createStore expose the persistent setter as `store.setState`, so
+    // external setState() calls are persisted too.
+    if (state !== null && typeof state === "object") {
+      Object.defineProperty(state, SET_STATE_OVERRIDE, {
+        value: persistentSet,
+        enumerable: false,
+      });
+      Object.defineProperty(state, HYDRATED_SIGNAL, {
+        value: hydrated,
+        enumerable: false,
+      });
+    }
+    return state;
   };
 }

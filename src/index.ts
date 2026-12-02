@@ -1,7 +1,7 @@
 // Exporting core-related utilities and classes
 export { Signal, signal } from "./core/signal";
 export { Computed, computed, derived } from "./core/computed";
-export { effect, batch } from "./core/effect";
+export { effect, batch, untracked, action } from "./core/effect";
 export { bindText } from "./dom/bindText";
 export { bindAttr } from "./dom/bindAttr";
 export { on } from "./dom/on";
@@ -24,5 +24,4 @@ export { deepEqual } from "./utils/equality";
 
 // Export types
 export type { Store } from "./types";
-export type { WritableSignal, SignalValue } from "./core/signal";
 export type { ComputedSignal } from "./core/computed";

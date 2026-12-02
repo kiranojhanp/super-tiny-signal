@@ -1,136 +1,125 @@
-import type {
-  EqualsFn,
-  Getter,
-  ReactiveEffect,
-  Setter,
-  SignalTuple,
-} from "../types/index.js";
-import { defaultEquals } from "../utils/equality.js";
-import { activeEffects, scheduleEffect } from "./effect.js";
+import type { EqualsFn, Getter, Setter } from "../types/index.js";
+import { createReactiveNode } from "./reactive/graph.js";
+import { readValue, writeValue, peekValue } from "./reactive/engine.js";
+import { drainQueue, batchDepth, queueSize } from "./reactive/scheduler.js";
+import { effect, handleEffectError, untracked } from "./effect.js";
 
-/***
- * ====================================================
- * Signals : holds a value and tracks dependent effects.
- * ====================================================
+const BRAND = Symbol.for("super-tiny-signal");
+
+/**
+ * A signal handle.
+ *
+ * The heavy lifting is done by the reactive engine. This class is a thin,
+ * allocation-light adapter that keeps the historical `.value` API, tuple
+ * destructuring (`const [get, set] = signal(0)`) and the `Signal` class
+ * constructor used by the store.
  */
 export class Signal<T> {
-  protected _value: T;
-  protected _effects: Set<ReactiveEffect> = new Set();
-  protected equals: EqualsFn<T>;
+  /** @internal */
+  _node: ReturnType<typeof createReactiveNode>;
+  private _equals?: EqualsFn<T>;
 
-  constructor(initialValue: T, equals: EqualsFn<T> = defaultEquals) {
-    this._value = initialValue;
-    this.equals = equals;
+  /** Brand used to identify this library's signals. */
+  declare readonly brand: typeof BRAND;
+  name?: string;
+
+  constructor(
+    initialValue: T,
+    options?: EqualsFn<T> | { equals?: EqualsFn<T>; name?: string }
+  ) {
+    this._node = createReactiveNode(null, initialValue, 0);
+    if (typeof options === "function") {
+      this._equals = options;
+    } else if (options) {
+      this._equals = options.equals;
+      this.name = options.name;
+    }
   }
 
-  /**
-   * Reading the value registers the current active effect (if any).
-   */
   get value(): T {
-    const currentEffect = activeEffects.at(-1);
-    if (currentEffect) {
-      this.addEffect(currentEffect);
-    }
-    return this._value;
+    return readValue(this._node) as T;
   }
 
-  /**
-   * Updating the value schedules all dependent effects.
-   */
   set value(newValue: T) {
-    if (!this.equals(this._value, newValue)) {
-      this._value = newValue;
-      // Create a copy to safely iterate, cleaning up disposed effects along the way.
-      const effectsToRun = Array.from(this._effects);
-      for (const effect of effectsToRun) {
-        if (effect.disposed) {
-          this.removeEffect(effect);
-        } else {
-          // Check if effect is marked as synchronous-only (for computed signals)
-          const isSyncOnly = (effect as unknown as {sync?: boolean}).sync;
-          if (isSyncOnly) {
-            // Call synchronously only, don't schedule
-            try {
-              effect();
-            } catch (error) {
-              console.error("Error in synchronous effect:", error);
-            }
-          } else {
-            // Normal effects are scheduled asynchronously
-            scheduleEffect(effect);
-          }
-        }
+    // Only pay for an indirection when a custom equality function was given.
+    // The kernel already implements Object.is for the default case.
+    if (this._equals !== undefined && this._equals(this.peek(), newValue)) {
+      return;
+    }
+    try {
+      if (writeValue(this._node, newValue) && queueSize !== 0 && batchDepth === 0) {
+        drainQueue();
       }
+    } catch (error) {
+      // The host drains synchronously. Preserve the library's contract:
+      // effect/computed failures are reported, cycle guards propagate.
+      handleEffectError(error);
     }
   }
 
-  /**
-   * Returns the value without registering any reactive dependency.
-   */
   peek(): T {
-    return this._value;
+    return peekValue(this._node) as T;
   }
 
-  /**
-   * Implicit conversion for string contexts.
-   */
+  subscribe(listener: (value: T) => void): () => void {
+    return effect(() => {
+      const value = this.value;
+      untracked(() => listener(value));
+    });
+  }
+
+  valueOf(): T {
+    return this.value;
+  }
+
   toString(): string {
     return String(this.value);
   }
 
-  /**
-   * Adds an effect to this signal and tracks the dependency.
-   */
-  public addEffect(effect: ReactiveEffect): void {
-    this._effects.add(effect);
-    // Ensure the effect has a dependency set.
-    if (!effect.dependencies) {
-      effect.dependencies = new Set();
-    }
-    effect.dependencies.add(this as Signal<unknown>);
+  toJSON(): T {
+    return this.value;
   }
 
-  /**
-   * Removes an effect from this signal and cleans up the dependency.
-   */
-  public removeEffect(effect: ReactiveEffect): void {
-    this._effects.delete(effect);
-    effect.dependencies?.delete(this as Signal<unknown>);
+  [Symbol.iterator](): IterableIterator<Getter<T> | Setter<T>> {
+    const self = this;
+    const tuple: Array<Getter<T> | Setter<T>> = [
+      () => self.value,
+      (next) => {
+        self.value =
+          typeof next === "function"
+            ? (next as (previous: T) => T)(self.peek())
+            : next;
+      },
+    ];
+    return tuple[Symbol.iterator]();
   }
 }
 
 export function isSignal(value: unknown): value is Signal<unknown> {
-  if (typeof value !== "object" || value === null) return false;
-
-  const candidate = value as {
-    value?: unknown;
-    addEffect?: unknown;
-    removeEffect?: unknown;
-  };
-
+  if (typeof value !== "object" || value === null) {
+    return (
+      typeof value === "function" &&
+      (value as { brand?: unknown }).brand === BRAND
+    );
+  }
   return (
-    "value" in candidate &&
-    typeof candidate.addEffect === "function" &&
-    typeof candidate.removeEffect === "function"
+    value instanceof Signal ||
+    (value as { brand?: unknown }).brand === BRAND
   );
 }
 
+// Shared prototype brand: no per-instance property.
+(Signal.prototype as unknown as { brand: symbol }).brand = BRAND;
+
 /**
  * Helper to create a new signal.
+ *
+ * The returned object is callable-like compatible with the historical tuple
+ * API because it is iterable: `const [count, setCount] = signal(0)`.
  */
 export function signal<T>(
   initialValue: T,
-  options?: { equals?: EqualsFn<T> }
-): SignalTuple<T> {
-  const equals = options?.equals ?? defaultEquals;
-  const state = new Signal(initialValue, equals);
-
-  const get: Getter<T> = () => state.value;
-  const set: Setter<T> = (next) => {
-    state.value = typeof next === "function"
-      ? (next as (prev: T) => T)(state.value)
-      : next;
-  };
-
-  return [get, set];
+  options?: EqualsFn<T> | { equals?: EqualsFn<T>; name?: string }
+): Signal<T> {
+  return new Signal(initialValue, options);
 }

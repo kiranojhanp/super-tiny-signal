@@ -1,6 +1,7 @@
 # reactivity internals
 
-This document explains how signals, computed values, and effects connect.
+The runtime lives in `src/core/reactive`. It uses intrusive dependency edges
+and monotonic versions instead of allocating a `Set` per effect run.
 
 ## dependency tracking flow
 
@@ -8,63 +9,68 @@ This document explains how signals, computed values, and effects connect.
 sequenceDiagram
   autonumber
   participant App as app code
-  participant Eff as effect runner
   participant Sig as signal
-  participant Q as scheduler queue
+  participant Q as kernel graph
+  participant H as host queue
+  participant Eff as effect
 
-  App->>Eff: effect(() => read getter())
-  Eff->>Sig: getter tracks active effect
-  Sig-->>Eff: dependency registered
-
-  App->>Sig: setSignal(newValue)
-  Sig->>Sig: compare old/new (equals)
-  Sig->>Q: schedule dependent effects
-  Q-->>Eff: flush in microtask (or batch end)
-  Eff->>Eff: cleanup old deps, rerun
+  App->>Eff: effect(() => read())
+  Eff->>Q: enter tracking pass
+  Q->>Sig: read value, record/refresh edge
+  App->>Sig: write(newValue)
+  Sig->>Q: bump version, mark subscribers
+  Q->>H: wake affected watchers
+  H->>Eff: drain synchronously
+  Eff->>Q: validate versions, run at most once
 ```
 
 ## signals
 
-`signal<T>()` returns a getter/setter tuple with dependency awareness.
+`signal<T>()` returns a `Signal<T>` object.
 
-- Read (`getter()`) from inside an active effect/computed and it records that dependency.
-- Write (`setter(next)` or `setter(prev => next)`) and it schedules all dependent effects.
-- Comparisons use `Object.is` by default, or a custom `equals` function.
-- Internally, `Signal<T>.peek()` still reads without tracking.
-
-In short: reads create links, writes trigger reruns.
+- `.value` reads and tracks the current consumer.
+- `.value = next` writes, then the host drains affected effects synchronously.
+- `[Symbol.iterator]` yields `[get, set]`, so `const [count, setCount] = signal(0)` still works.
+- `.peek()` reads without tracking.
+- `.subscribe(fn)` is a convenience effect over the value.
+- Default comparison is `Object.is`; pass `{ equals }` for a custom check.
+- The signal is branded with `Symbol.for("super-tiny-signal")`.
 
 ## effects and scheduler
 
-Effects use a stack (`activeEffects`) and a scheduler queue.
+`effect(fn)` runs immediately, then on every committed dependency change.
 
-- `effect(fn)` runs immediately once, then reruns on dependency changes.
-- During each run, dependencies are collected from every signal read.
-- Before rerun, old dependencies are detached to avoid stale links.
-- `scheduleEffect` queues work in a microtask so many updates can collapse into one flush.
-- `batch(fn)` delays flushing until the outermost batch finishes.
-
-That batching behavior is what keeps rapid writes from spamming effect executions.
+- The host keeps a FIFO ring of woken watchers and drains it in the same task.
+- `batch(fn)` holds delivery until the outermost batch completes and returns the
+  callback's value.
+- The kernel validates versions before a watcher runs, so a diamond or a batch
+  that reverts to the same value does not duplicate work.
+- A per-drain guard stops an effect that keeps waking itself
+  (`Effect flush exceeded maximum iterations (100)`).
+- `flushEffects()` remains as an awaitable compatibility shim; delivery is
+  already synchronous.
 
 ## computed values
 
-`computed<T>()` returns a read-only computed wrapper (`Computed<T>`), and `derived<T>()` returns a callable getter (`() => T`).
+`computed<T>()` returns a lazy `Computed<T>` object; `derived<T>()` returns the
+callable `() => T` form.
 
-- It tracks source dependencies by running with an internal marker effect (`markDirty`).
-- When a source changes, computed becomes dirty.
-- Reading `computed.value` recomputes if dirty, then returns cached value.
-- Optional `eager: true` recomputes immediately when dependencies change.
+- A computed recomputes on demand when a source version changes.
+- Downstream effects only run when the computed's committed value changes.
+- `{ equals }` implements a cutoff: the previous value is kept when equal.
+- `{ eager: true }` keeps a hidden subscriber so the value stays hot.
 - Writes are blocked (`Cannot set value of a computed signal`).
+- Errors are stored; the next source change retries, and `value` rethrows until
+  a run succeeds.
 
 ```mermaid
 flowchart LR
-  A[source signals change] --> B[markDirty]
-  B --> C{eager?}
-  C -- yes --> D[recompute now]
-  C -- no --> E[wait until value read]
-  D --> F[notify dependents if changed]
-  E --> G[next read triggers recompute]
-  G --> F
+  A[source version changes] --> B[computed marked stale]
+  B --> C{read or effect validation}
+  C --> D[recompute]
+  D --> E{equals cutoff?}
+  E -- equal --> F[keep previous version]
+  E -- changed --> G[bump version, run dependents]
 ```
 
 ## practical tips
@@ -72,3 +78,5 @@ flowchart LR
 - Use `batch` around grouped writes.
 - Prefer `computed` for derivations instead of duplicating state.
 - Use `peek()` when you must read without creating a dependency.
+- Effects are synchronous; `await flushEffects()` is only needed for the
+  historical store-notification queue.

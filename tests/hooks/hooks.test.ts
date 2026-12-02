@@ -187,9 +187,10 @@ describe("useMemo", () => {
     expect(memoized()).toBe(1);
     expect(computeCount).toBe(1);
 
-    // Changes within same bucket shouldn't trigger downstream effects
+    // Changes within the same bucket are cut off by the equality function,
+    // so the committed value remains the previous one.
     setCount(5);
-    expect(memoized()).toBe(5);
+    expect(memoized()).toBe(1);
     expect(computeCount).toBe(2); // It does recompute due to lazy eval
   });
 });

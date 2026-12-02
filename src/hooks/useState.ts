@@ -10,5 +10,8 @@ import { signal } from "../core/signal.js";
 export function useState<T>(
   initialValue: T
 ): [() => T, (value: T | ((prev: T) => T)) => void] {
-  return signal(initialValue);
+  return signal(initialValue) as unknown as [
+    () => T,
+    (value: T | ((prev: T) => T)) => void,
+  ];
 }

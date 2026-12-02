@@ -1,10 +1,20 @@
 import type { EqualsFn } from "../types/index.js";
 
+const tagOf = (value: unknown): string => Object.prototype.toString.call(value);
+
 /**
- * Deep equality check for objects and arrays.
+ * Deep equality check for plain objects, arrays, Dates, RegExps, Maps and Sets.
+ *
+ * - NaN is equal to NaN (consistent with the default `Object.is` comparison).
+ * - Map keys and Set members are compared by identity (SameValueZero); only Map
+ *   *values* are compared deeply.
+ * - Cyclic structures are not supported.
  */
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
+  if (typeof a === "number" && typeof b === "number") {
+    return a !== a && b !== b; // both NaN
+  }
   if (
     typeof a !== "object" ||
     a === null ||
@@ -13,7 +23,35 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   ) {
     return false;
   }
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
+
+  const tag = tagOf(a);
+  if (tag !== tagOf(b)) return false;
+
+  switch (tag) {
+    case "[object Date]":
+      return Object.is((a as Date).getTime(), (b as Date).getTime());
+    case "[object RegExp]":
+      return String(a) === String(b);
+    case "[object Map]": {
+      const mapA = a as Map<unknown, unknown>;
+      const mapB = b as Map<unknown, unknown>;
+      if (mapA.size !== mapB.size) return false;
+      for (const [key, value] of mapA) {
+        if (!mapB.has(key) || !deepEqual(value, mapB.get(key))) return false;
+      }
+      return true;
+    }
+    case "[object Set]": {
+      const setA = a as Set<unknown>;
+      const setB = b as Set<unknown>;
+      if (setA.size !== setB.size) return false;
+      for (const value of setA) {
+        if (!setB.has(value)) return false;
+      }
+      return true;
+    }
+  }
+
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return false;
     for (let i = 0; i < a.length; i++) {
@@ -21,13 +59,18 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     }
     return true;
   }
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
-  if (aKeys.length !== bKeys.length) return false;
+
+  const aRecord = a as Record<string, unknown>;
+  const bRecord = b as Record<string, unknown>;
+  const aKeys = Object.keys(aRecord);
+  if (aKeys.length !== Object.keys(bRecord).length) return false;
   for (const key of aKeys) {
-    const aRecord = a as Record<string, unknown>;
-    const bRecord = b as Record<string, unknown>;
-    if (!Object.prototype.hasOwnProperty.call(bRecord, key) || !deepEqual(aRecord[key], bRecord[key])) return false;
+    if (
+      !Object.prototype.hasOwnProperty.call(bRecord, key) ||
+      !deepEqual(aRecord[key], bRecord[key])
+    ) {
+      return false;
+    }
   }
   return true;
 }

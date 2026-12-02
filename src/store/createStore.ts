@@ -1,6 +1,7 @@
 import { effect, scheduleEffect } from "../core/effect.js";
 import { Signal, isSignal } from "../core/signal.js";
 import { deepEqual } from "../utils/equality.js";
+import { HYDRATED_SIGNAL, SET_STATE_OVERRIDE } from "./internal.js";
 
 import type { CreateStoreConfig, SetState, Store } from "../types/index.js";
 export function createStore<T extends Record<string, unknown>>(
@@ -17,6 +18,12 @@ export function createStore<T extends Record<string, unknown>>(
    * Excludes utility methods (getState, setState, subscribe).
    */
   const getState = (): T => {
+    if (!store) {
+      throw new Error(
+        "get() and set() cannot be called while the store is being initialized. " +
+        "Call them from inside actions instead."
+      );
+    }
     const EXCLUDED_KEYS = new Set(['getState', 'setState', 'subscribe']);
     return Object.fromEntries(
       Object.entries(store)
@@ -67,6 +74,7 @@ export function createStore<T extends Record<string, unknown>>(
       typeof partialUpdate === "function"
         ? partialUpdate(currentState)
         : partialUpdate;
+    let changed = false;
     for (const key in update) {
       if (Object.prototype.hasOwnProperty.call(store, key)) {
         const newValue = update[key];
@@ -78,9 +86,13 @@ export function createStore<T extends Record<string, unknown>>(
           // Update only if the value has really changed.
           if (!equalityCheck(prop.value, newValue)) {
             prop.value = newValue;
+            changed = true;
           }
         } else if (typeof prop === "function") {
-          // Attempting to update a function/method - this is not allowed
+          // Spreading the previous state (`{ ...state, count: 1 }`) carries the
+          // store's own methods along unchanged; that is not an update.
+          if (newValue === prop) continue;
+          // Attempting to replace a function/method - this is not allowed
           throw new Error(
             `Cannot update function property "${key}". Store methods are immutable.`
           );
@@ -94,7 +106,8 @@ export function createStore<T extends Record<string, unknown>>(
         console.warn(`Store property "${key}" does not exist.`);
       }
     }
-    scheduleNotify();
+    // Don't wake subscribers for a no-op update.
+    if (changed) scheduleNotify();
   };
 
   // Reserved property names that cannot be used in store state
@@ -142,14 +155,30 @@ export function createStore<T extends Record<string, unknown>>(
     }
   }
   // Augment the store with utility methods.
+  // Middleware (e.g. persist) can supply a wrapped setter so that external
+  // `store.setState(...)` calls go through it as well.
+  const setStateOverride = (
+    initialState as { [SET_STATE_OVERRIDE]?: SetState<T> }
+  )[SET_STATE_OVERRIDE];
+  const hydratedSignal = (
+    initialState as { [HYDRATED_SIGNAL]?: Store<T>["hydrated"] }
+  )[HYDRATED_SIGNAL];
+
   Object.assign(store, {
     getState,
-    setState: set,
+    setState: setStateOverride ?? set,
     subscribe: (listener: (state: T) => void) => {
       subscribers.add(listener);
       return () => subscribers.delete(listener);
     },
   });
+
+  if (hydratedSignal !== undefined) {
+    Object.defineProperty(store, "hydrated", {
+      value: hydratedSignal,
+      enumerable: false,
+    });
+  }
 
   // Freeze the store to prevent accidental mutations.
   Object.freeze(store);

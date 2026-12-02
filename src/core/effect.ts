@@ -1,147 +1,154 @@
-import type { Cleanup, EffectRunner, ReactiveEffect } from "../types/index.js";
+import { batch as runBatch } from "./reactive/scheduler.js";
+import { flushQueue, startWatcher, stopWatcher, createWatcher } from "./reactive/scheduler.js";
+import { untracked as untrackedSignal } from "./reactive/engine.js";
 import { registerNodeCleanup } from "../dom/scopeCleanup.js";
 
-// Active effects stack.
-export const activeEffects: ReactiveEffect[] = [];
+export type Cleanup = void | (() => void);
 
-// Effects scheduled for execution.
-const pendingEffects: Set<ReactiveEffect> = new Set();
+type Scheduled = {
+  (): void;
+  disposed?: boolean;
+};
 
-let isFlushing = false;
-let batchDepth = 0;
+const pendingCallbacks = new Set<Scheduled>();
+let callbackFlushScheduled = false;
 
-// Maximum iterations to prevent infinite loops
-const MAX_FLUSH_ITERATIONS = 100;
+function isCycleError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.message.includes("maximum iterations") ||
+      error.message.includes("Cycle detected"))
+  );
+}
 
-/**
- * Schedule an effect to run in a microtask.
- */
-export function scheduleEffect(fn: ReactiveEffect): void {
-  if (fn.disposed) return;
-  pendingEffects.add(fn);
-  if (batchDepth === 0 && !isFlushing) {
-    isFlushing = true;
-    Promise.resolve().then(flushEffects);
-  }
+/** Log non-cycle errors, but let resource/cycle errors reach the caller. */
+export function handleEffectError(error: unknown): void {
+  if (isCycleError(error)) throw error;
+  console.error("Error running effect:", error);
 }
 
 /**
- * Flush all scheduled effects with infinite loop protection.
- * 
- * If effects keep scheduling themselves and exceed MAX_FLUSH_ITERATIONS,
- * an error is thrown to prevent the application from hanging.
- * 
- * Returns a Promise that resolves when all effects have been flushed.
+ * Schedule a plain callback for the next microtask. Effects themselves run
+ * synchronously in the kernel; this queue exists for consumers such as
+ * the store's batched subscriber notification and for compatibility with the
+ * historical async `flushEffects()` contract.
  */
+export function scheduleEffect(callback: Scheduled): void {
+  if (callback.disposed) return;
+  pendingCallbacks.add(callback);
+  if (!callbackFlushScheduled) {
+    callbackFlushScheduled = true;
+    Promise.resolve().then(() => {
+      void flushEffects();
+    });
+  }
+}
+
 export function flushEffects(): Promise<void> {
-  return Promise.resolve().then(() => {
+  callbackFlushScheduled = false;
+  // The kernel may already have delivered synchronous work.
+  try {
+    flushQueue();
+  } catch (error) {
+    // A computed validation error is reported; a cycle/iteration guard is
+    // an API-level error and must reach the caller.
+    handleEffectError(error);
+  }
+
+  if (pendingCallbacks.size > 0) {
+    // Callbacks can schedule further callbacks (e.g. a store subscriber that
+    // writes state). Drain until quiet, matching the historical flush loop.
     let iterations = 0;
-    
-    try {
-      while (pendingEffects.size > 0) {
-        iterations++;
-        
-        // Infinite loop protection
-        if (iterations > MAX_FLUSH_ITERATIONS) {
-          const remainingEffects = pendingEffects.size;
-          pendingEffects.clear(); // Clear to prevent further issues
-          throw new Error(
-            `Effect flush exceeded maximum iterations (${MAX_FLUSH_ITERATIONS}). ` +
-            `This likely indicates an infinite loop where effects keep scheduling themselves. ` +
-            `${remainingEffects} effect(s) were pending when stopped.`
-          );
-        }
-        
-        // Copy pending effects to process them without issues from modifications.
-        const effects = Array.from(pendingEffects);
-        pendingEffects.clear();
-        for (const effect of effects) {
-          if (effect.disposed) continue;
-          try {
-            effect();
-          } catch (error) {
-            console.error("Error running effect:", error);
-          }
+    while (pendingCallbacks.size > 0) {
+      if (++iterations > 100) {
+        pendingCallbacks.clear();
+        throw new Error(
+          "Effect flush exceeded maximum iterations (100). " +
+            "This likely indicates an infinite loop where effects keep scheduling themselves."
+        );
+      }
+      const callbacks = Array.from(pendingCallbacks);
+      pendingCallbacks.clear();
+      for (const callback of callbacks) {
+        if (callback.disposed) continue;
+        try {
+          callback();
+        } catch (error) {
+          handleEffectError(error);
         }
       }
-    } finally {
-      isFlushing = false;
     }
-  });
-}
-
-/**
- * Batch multiple updates so that effects run only once after the batch completes.
- */
-export function batch(fn: () => void): void {
-  batchDepth++;
-  try {
-    fn();
-  } finally {
-    batchDepth--;
-    if (batchDepth === 0) flushEffects();
   }
+
+  return Promise.resolve();
 }
 
 /**
- * Registers a reactive effect with dependency tracking and cleanup.
+ * Run a callback during a batch. Returns the callback's value.
+ */
+export function batch<T>(fn: () => T): T {
+  return runBatch(fn);
+}
+
+/**
+ * Run a callback without tracking its signal reads.
+ */
+export function untracked<T>(fn: () => T): T {
+  return untrackedSignal(fn);
+}
+
+/**
+ * Wrap a function so its writes are batched and its reads are untracked.
+ */
+export function action<TArgs extends unknown[], TReturn>(
+  fn: (...args: TArgs) => TReturn
+): (...args: TArgs) => TReturn {
+  return (...args: TArgs) =>
+    runBatch(() => untrackedSignal(() => fn(...args)));
+}
+
+/**
+ * Create an effect. Effects execute synchronously through the host scheduler.
  *
- * The effect is immediately run once to establish its dependencies.
- * It returns a disposal function that, when called, will prevent further runs
- * and remove the effect from all signals it depends on.
+ * The first run propagates errors (matching the previous fail-fast behaviour).
+ * Errors from later runs are logged and do not tear down the effect, which is
+ * the contract the existing tests and store rely on.
  */
 export function effect(fn: () => Cleanup, scope?: Node): () => void {
-  let cleanup: Cleanup;
-  let unregisterScopeCleanup = () => {};
+  let firstRun = true;
 
-  const runner: EffectRunner = function effectRunner() {
-    if (typeof cleanup === "function") {
-      cleanup();
-      cleanup = undefined;
-    }
-
-    // Cleanup previous dependencies.
-    if (runner.dependencies) {
-      for (const dep of runner.dependencies) {
-        dep.removeEffect(runner);
-      }
-      runner.dependencies.clear();
-    }
-    activeEffects.push(runner);
+  const wrapped = () => {
     try {
-      cleanup = fn();
+      return fn();
+    } catch (error) {
+      if (firstRun) throw error;
+      console.error("Error running effect:", error);
+      return undefined;
     } finally {
-      activeEffects.pop();
-    }
-  } as EffectRunner;
-
-  // Initialize runner properties for disposal and dependency tracking.
-  runner.disposed = false;
-  runner.dependencies = new Set();
-
-  // Run the effect immediately to capture initial dependencies.
-  runner();
-
-  // Return a function to dispose of the effect.
-  const dispose = () => {
-    if (runner.disposed) return;
-    runner.disposed = true;
-    if (typeof cleanup === "function") {
-      cleanup();
-      cleanup = undefined;
-    }
-    unregisterScopeCleanup();
-    if (runner.dependencies) {
-      for (const dep of runner.dependencies) {
-        dep.removeEffect(runner);
-      }
-      runner.dependencies.clear();
+      firstRun = false;
     }
   };
 
+  const node = createWatcher(wrapped, true);
+  try {
+    startWatcher(node);
+  } catch (error) {
+    try {
+      stopWatcher(node);
+    } catch {
+      // Preserve the original error.
+    }
+    throw error;
+  }
+
+  const dispose = () => {
+    unregisterScopeCleanup();
+    stopWatcher(node);
+  };
+  let unregisterScopeCleanup = () => {};
+  (dispose as unknown as Record<symbol, unknown>)[Symbol.dispose] = dispose;
   if (scope) {
     unregisterScopeCleanup = registerNodeCleanup(scope, dispose);
   }
-
   return dispose;
 }

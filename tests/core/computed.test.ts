@@ -406,15 +406,15 @@ describe("Computed", () => {
       expect(comp.value).toEqual({ x: 1, y: 2 });
       expect(computations).toBe(1);
       
-      // Change only y - will recompute, but the custom equality will consider it "equal"
+      // Change only y - the computed recomputes, but the custom equality
+      // cuts off the new value, so the committed value stays the previous one.
       setObj({ x: 1, y: 100 });
       
       const val = comp.value;
       expect(computations).toBe(2); // Recomputes
-      expect(val.y).toBe(100); // Gets new computed value
+      expect(val.y).toBe(2); // Equality cutoff keeps the previous value
       
-      // Effects watching this computed should still be notified
-      // because the actual object reference changes
+      // Effects watching this computed must not run because x is unchanged.
       let effectRuns = 0;
       effect(() => {
         comp.value;
@@ -426,8 +426,8 @@ describe("Computed", () => {
       setObj({ x: 1, y: 200 });
       
       await flushEffects();
-      // Effect still runs because computed returns new object each time
-      expect(effectRuns).toBe(2);
+      // Equality cutoff means downstream effects stay asleep.
+      expect(effectRuns).toBe(1);
     });
 
     test("should handle errors in equality function", () => {
@@ -536,8 +536,9 @@ describe("Computed", () => {
       setCount(5);
       
       await flushEffects();
-      // Current implementation may schedule one additional rerun for one subscriber.
-      expect([effect1Runs, effect2Runs].sort((a, b) => a - b)).toEqual([2, 3]);
+      // Each subscriber must re-run exactly once per change.
+      expect(effect1Runs).toBe(2);
+      expect(effect2Runs).toBe(2);
     });
 
     test("should handle disposal of effects watching computed signals", async () => {
