@@ -57,19 +57,19 @@ console.log(read());
 
 ## Benchmark
 
-Direct API comparison on Bun 1.2.19, macOS arm64. Median of seven samples in
-milliseconds; lower is better.
+Direct API comparison with Tinybench on Bun 1.2.19, macOS arm64. p50 latency
+in milliseconds; lower is better.
 
 | Workload | super-tiny | Jotai | Zustand | Legend-State | Preact Signals |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Write + read ×1M | **1.10** | 660.36 | 51.33 | 366.99 | 5.93 |
-| Create/dispose 50k subscriptions | 4.82 | 9.25 | **3.90** | 44.88 | 5.45 |
-| Update + notify ×10k | **0.41** | 8.07 | 0.71 | 11.95 | 0.45 |
-| 1,000 subscribers ×100 updates | 2.58 | 4.45 | **1.34** | 50.63 | 2.80 |
-| Computed chain depth=100 ×2k | **4.85** | 230.65 | — | 456.52 | 7.09 |
-| Computed chain depth=1,000 ×200 | **6.03** | 227.55 | — | 531.44 | 8.70 |
-| Diamond width=100 ×1k | **2.85** | 127.87 | — | 269.67 | 3.90 |
-| Batch 10k writes | **0.11** | — | — | 2.71 | 0.19 |
+| Write + read ×1M | **1.12** | 666.85 | 56.11 | 384.33 | 6.19 |
+| Create/dispose 50k subscriptions | 5.61 | 9.01 | **3.79** | 47.43 | 5.79 |
+| Update + notify ×10k | **0.29** | 7.56 | 0.66 | 11.98 | 0.41 |
+| 1,000 subscribers ×100 updates | 2.37 | 2.92 | **1.23** | 53.91 | 3.39 |
+| Computed chain depth=100 ×2k | **4.38** | 223.28 | — | 472.35 | 6.92 |
+| Computed chain depth=1,000 ×200 | **5.56** | 240.67 | — | 554.03 | 8.63 |
+| Diamond width=100 ×1k | **3.27** | 143.53 | — | 261.95 | 3.76 |
+| Batch 10k writes | **0.10** | — | — | 2.44 | **0.10** |
 
 Jotai and Zustand are store-level APIs, so computed-chain and batch rows are not
 applicable. See [benchmark methodology and full results](benchmarks/README.md).

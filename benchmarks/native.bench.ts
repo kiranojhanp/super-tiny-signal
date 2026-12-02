@@ -31,6 +31,7 @@ import {
   observe as legendObserve,
   batch as legendBatch,
 } from "@legendapp/state";
+import { Bench } from "tinybench";
 
 type Lib = "sts" | "jotai" | "zustand" | "legend" | "preact";
 type Runners = Partial<Record<Lib, () => void>>;
@@ -45,25 +46,33 @@ const LIBS: Array<{ key: Lib; label: string }> = [
 ];
 
 const rows: Row[] = [];
-const SAMPLES = 7;
 
-function measure(fn: () => void, warmups = 5): number {
-  for (let i = 0; i < warmups; i++) fn();
-  const samples: number[] = [];
-  for (let i = 0; i < SAMPLES; i++) {
-    const start = performance.now();
-    fn();
-    samples.push(performance.now() - start);
-  }
-  samples.sort((a, b) => a - b);
-  return samples[Math.floor(samples.length / 2)];
-}
+async function add(benchmark: string, runners: Runners): Promise<void> {
+  const bench = new Bench({
+    name: benchmark,
+    time: 1_000,
+    iterations: 1,
+    warmupTime: 100,
+    warmupIterations: 1,
+    throws: true,
+    timestampProvider: "bunNanoseconds",
+  });
 
-function add(benchmark: string, runners: Runners): void {
-  const values: Partial<Record<Lib, number>> = {};
   for (const lib of LIBS) {
     const runner = runners[lib.key];
-    if (runner) values[lib.key] = measure(runner);
+    if (runner) bench.add(lib.label, runner);
+  }
+
+  await bench.run();
+
+  const values: Partial<Record<Lib, number>> = {};
+  for (const lib of LIBS) {
+    const result = bench.getTask(lib.label)?.result;
+    if (!result) continue;
+    if (result.state !== "completed") {
+      throw new Error(`${benchmark} / ${lib.label}: ${result.state}`);
+    }
+    values[lib.key] = result.latency.p50;
   }
   rows.push({ benchmark, values });
 }
@@ -73,7 +82,7 @@ function add(benchmark: string, runners: Runners): void {
   const N = 1_000_000;
   const expected = ((N - 1) * N) / 2;
 
-  add(`write+read x${N}`, {
+  await add(`write+read x${N}`, {
     sts: () => {
       const sig = stsSignal(0);
       let sum = 0;
@@ -127,7 +136,7 @@ function add(benchmark: string, runners: Runners): void {
 {
   const N = 50_000;
 
-  add(`create+dispose ${N.toLocaleString("en-US")} subscriptions`, {
+  await add(`create+dispose ${N.toLocaleString("en-US")} subscriptions`, {
     sts: () => {
       const sig = stsSignal(0);
       const handles: Array<() => void> = new Array(N);
@@ -176,7 +185,7 @@ function add(benchmark: string, runners: Runners): void {
 {
   const N = 10_000;
 
-  add(`update+notify 1 subscriber x${N.toLocaleString("en-US")}`, {
+  await add(`update+notify 1 subscriber x${N.toLocaleString("en-US")}`, {
     sts: () => {
       const sig = stsSignal(0);
       let runs = 0;
@@ -243,7 +252,7 @@ function add(benchmark: string, runners: Runners): void {
   const UPDATES = 100;
   const expected = SUBSCRIBERS * UPDATES;
 
-  add(`${SUBSCRIBERS.toLocaleString("en-US")} subscribers x${UPDATES} updates`, {
+  await add(`${SUBSCRIBERS.toLocaleString("en-US")} subscribers x${UPDATES} updates`, {
     sts: () => {
       const sig = stsSignal(0);
       let runs = 0;
@@ -324,7 +333,7 @@ for (const depth of [100, 1_000]) {
   const UPDATES = depth === 100 ? 2_000 : 200;
   const expected = UPDATES - 1 + depth - 1;
 
-  add(`computed chain depth=${depth.toLocaleString("en-US")} x${UPDATES.toLocaleString("en-US")}`, {
+  await add(`computed chain depth=${depth.toLocaleString("en-US")} x${UPDATES.toLocaleString("en-US")}`, {
     sts: () => {
       const source = stsSignal(0);
       let node = stsComputed(() => source.value);
@@ -396,7 +405,7 @@ for (const depth of [100, 1_000]) {
   const UPDATES = 1_000;
   const expected = WIDTH * (UPDATES - 1) + (WIDTH * (WIDTH - 1)) / 2;
 
-  add(`diamond width=${WIDTH} x${UPDATES.toLocaleString("en-US")}`, {
+  await add(`diamond width=${WIDTH} x${UPDATES.toLocaleString("en-US")}`, {
     sts: () => {
       const source = stsSignal(0);
       const branches = Array.from({ length: WIDTH }, (_, i) =>
@@ -470,7 +479,7 @@ for (const depth of [100, 1_000]) {
 {
   const N = 10_000;
 
-  add(`batch ${N.toLocaleString("en-US")} writes`, {
+  await add(`batch ${N.toLocaleString("en-US")} writes`, {
     sts: () => {
       const sig = stsSignal(0);
       let runs = 0;
@@ -516,7 +525,7 @@ for (const depth of [100, 1_000]) {
   });
 }
 
-console.log(`\nBun ${Bun.version}\n`);
+console.log(`\nBun ${Bun.version} · Tinybench\n`);
 console.table(
   rows.map((row) => {
     const output: Record<string, string> = { benchmark: row.benchmark };
@@ -527,6 +536,7 @@ console.table(
   })
 );
 console.log(
-  "\nAll values are median milliseconds over 7 samples; lower is better. " +
+  "\nValues are p50 latency in milliseconds; lower is better. " +
+    "Each task runs for at least 1 second after a 100 ms warmup. " +
     "Jotai and Zustand are store libraries, so computed/batch rows are not applicable."
 );

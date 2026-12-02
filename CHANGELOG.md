@@ -47,7 +47,7 @@ features, correctness fixes, dual-format packaging, and current documentation.
 - Added an advanced-examples index for async state, persistence, React selectors,
   Suspense, SSR, DOM bindings, and cross-store composition.
 - Benchmarks now compare Jotai, Zustand, Legend-State, Preact Signals, and
-  super-tiny-signal. Reflex was removed from the benchmark comparison.
+  super-tiny-signal with Tinybench. Reflex was removed from the comparison.
 - Added package-contract, persistence-lifecycle, selector, shallow-equality,
   async-computed race, and React store-switching coverage.
 
