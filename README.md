@@ -62,14 +62,14 @@ in milliseconds; lower is better.
 
 | Workload | super-tiny | Jotai | Zustand | Legend-State | Preact Signals |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Write + read ×1M | **1.10** | 638.31 | 54.87 | 379.48 | 5.76 |
-| Create/dispose 50k subscriptions | 5.51 | 8.95 | **3.27** | 45.44 | 5.71 |
-| Update + notify ×10k | **0.30** | 7.08 | 0.68 | 12.04 | 0.42 |
-| 1,000 subscribers ×100 updates | 2.35 | 2.82 | **1.23** | 54.15 | 3.55 |
-| Computed chain depth=100 ×2k | **4.31** | 224.32 | — | 453.26 | 6.85 |
-| Computed chain depth=1,000 ×200 | **6.02** | 239.22 | — | 625.61 | 8.66 |
-| Diamond width=100 ×1k | **3.32** | 144.48 | — | 259.88 | 3.69 |
-| Batch 1M writes | **6.57** | — | — | 251.44 | 11.09 |
+| Write + read ×1M | **1.10** | 649.91 | 57.50 | 366.23 | 6.12 |
+| Create/dispose 50k subscriptions | 4.29 | 8.68 | **3.71** | 45.53 | 5.64 |
+| Update + notify ×10k | **0.27** | 6.90 | 0.65 | 11.27 | 0.41 |
+| 1,000 subscribers ×100 updates | 2.14 | 2.94 | **1.24** | 54.92 | 3.42 |
+| Computed chain depth=100 ×2k | **4.66** | 224.38 | — | 442.64 | 6.91 |
+| Computed chain depth=1,000 ×200 | **5.61** | 248.93 | — | 597.20 | 8.92 |
+| Diamond width=100 ×1k | **3.59** | 149.88 | — | 274.13 | 3.72 |
+| Batch 1M writes | **6.61** | — | — | 255.72 | 10.73 |
 
 Jotai and Zustand are store-level APIs, so computed-chain and batch rows are not
 applicable. See [benchmark methodology and full results](benchmarks/README.md).

@@ -404,7 +404,7 @@ export function executeNode(n: ReactiveNode): void {
 
   
   
-  n.flags = (n.flags & ~NodeFlag.PendingMarked) | NodeFlag.Busy;
+  n.flags = (n.flags & ~(NodeFlag.PendingMarked | NodeFlag.Initial)) | NodeFlag.Busy;
   active = n;
   cursor = null;
   let value: unknown;

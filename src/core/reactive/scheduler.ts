@@ -45,7 +45,11 @@ export function createWatcher(fn: ComputeFn, auto: boolean): ReactiveNode {
   return createReactiveNode(
     fn,
     undefined,
-    NodeFlag.Watch | NodeFlag.Stale | NodeFlag.Dirty | (auto ? NodeFlag.Auto : 0),
+    NodeFlag.Watch |
+      NodeFlag.Stale |
+      NodeFlag.Dirty |
+      NodeFlag.Initial |
+      (auto ? NodeFlag.Auto : 0),
   );
 }
 
@@ -76,7 +80,15 @@ function deliverWatcher(w: ReactiveNode, flags: NodeFlags): void {
 
     if (w.fn === null) return;
   }
-  executeNode(w);
+
+  try {
+    executeNode(w);
+  } catch (error) {
+    // The initial run is allowed to fail fast. Later failures are reported
+    // without tearing down the watcher, matching the public effect contract.
+    if ((flags & NodeFlag.Initial) !== 0) throw error;
+    console.error("Error running effect:", error);
+  }
 }
 
 export function stopWatcher(w: ReactiveNode): void {

@@ -26,6 +26,10 @@ features, correctness fixes, dual-format packaging, and current documentation.
 - Batched signal writes now skip watchers that are already queued instead of
   re-marking and re-enqueuing them on every write. The 1M-write benchmark drops
   from ~12.1 ms to ~6.6 ms and now beats Preact Signals.
+- Effects no longer allocate a per-effect error-policy wrapper. First-run
+  failures are handled by the scheduler, so later failures still log without
+  tearing down the effect. Creating/disposing 50k subscriptions drops from
+  ~5.5 ms to ~4.3 ms.
 
 ### Fixed
 

@@ -16,14 +16,14 @@ measurement budget. Lower is better.
 
 | benchmark | super-tiny | Jotai | Zustand | Legend-State | Preact |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| write+read x1,000,000 | **1.10** | 638.31 | 54.87 | 379.48 | 5.76 |
-| create+dispose 50,000 subscriptions | 5.51 | 8.95 | **3.27** | 45.44 | 5.71 |
-| update+notify 1 subscriber x10,000 | **0.30** | 7.08 | 0.68 | 12.04 | 0.42 |
-| 1,000 subscribers x100 updates | 2.35 | 2.82 | **1.23** | 54.15 | 3.55 |
-| computed chain depth=100 x2,000 | **4.31** | 224.32 | — | 453.26 | 6.85 |
-| computed chain depth=1,000 x200 | **6.02** | 239.22 | — | 625.61 | 8.66 |
-| diamond width=100 x1,000 | **3.32** | 144.48 | — | 259.88 | 3.69 |
-| batch 1,000,000 writes | **6.57** | — | — | 251.44 | 11.09 |
+| write+read x1,000,000 | **1.10** | 649.91 | 57.50 | 366.23 | 6.12 |
+| create+dispose 50,000 subscriptions | 4.29 | 8.68 | **3.71** | 45.53 | 5.64 |
+| update+notify 1 subscriber x10,000 | **0.27** | 6.90 | 0.65 | 11.27 | 0.41 |
+| 1,000 subscribers x100 updates | 2.14 | 2.94 | **1.24** | 54.92 | 3.42 |
+| computed chain depth=100 x2,000 | **4.66** | 224.38 | — | 442.64 | 6.91 |
+| computed chain depth=1,000 x200 | **5.61** | 248.93 | — | 597.20 | 8.92 |
+| diamond width=100 x1,000 | **3.59** | 149.88 | — | 274.13 | 3.72 |
+| batch 1,000,000 writes | **6.61** | — | — | 255.72 | 10.73 |
 
 All times are milliseconds. `—` means the library does not provide that
 capability natively:

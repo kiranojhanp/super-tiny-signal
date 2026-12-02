@@ -68,6 +68,9 @@ export const enum NodeFlag {
   Auto = 1 << 6,
   
   Queued = 1 << 7,
+
+  /** The watcher has not completed its first execution yet. */
+  Initial = 1 << 8,
   
   Validate = Stale | Unverified,
   Pending = Validate | Dirty,

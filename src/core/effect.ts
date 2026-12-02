@@ -115,21 +115,7 @@ export function action<TArgs extends unknown[], TReturn>(
  * the contract the existing tests and store rely on.
  */
 export function effect(fn: () => Cleanup, scope?: Node): () => void {
-  let firstRun = true;
-
-  const wrapped = () => {
-    try {
-      return fn();
-    } catch (error) {
-      if (firstRun) throw error;
-      console.error("Error running effect:", error);
-      return undefined;
-    } finally {
-      firstRun = false;
-    }
-  };
-
-  const node = createWatcher(wrapped, true);
+  const node = createWatcher(fn, true);
   try {
     startWatcher(node);
   } catch (error) {
@@ -141,14 +127,20 @@ export function effect(fn: () => Cleanup, scope?: Node): () => void {
     throw error;
   }
 
-  const dispose = () => {
-    unregisterScopeCleanup();
-    stopWatcher(node);
-  };
-  let unregisterScopeCleanup = () => {};
-  (dispose as unknown as Record<symbol, unknown>)[Symbol.dispose] = dispose;
+  let dispose: () => void;
+
   if (scope) {
+    let unregisterScopeCleanup = () => {};
+    dispose = () => {
+      unregisterScopeCleanup();
+      stopWatcher(node);
+    };
+    (dispose as unknown as Record<symbol, unknown>)[Symbol.dispose] = dispose;
     unregisterScopeCleanup = registerNodeCleanup(scope, dispose);
+  } else {
+    dispose = () => stopWatcher(node);
+    (dispose as unknown as Record<symbol, unknown>)[Symbol.dispose] = dispose;
   }
+
   return dispose;
 }
