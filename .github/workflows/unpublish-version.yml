@@ -1,0 +1,26 @@
+name: Unpublish npm version
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to unpublish
+        required: true
+        default: "0.2.0"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  unpublish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Unpublish version
+        run: npm unpublish "super-tiny-signal@${{ inputs.version }}" --force
