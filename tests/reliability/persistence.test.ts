@@ -224,7 +224,7 @@ describe("reliability: persistence corruption and failures", () => {
     expect(parsedOnce.state.n).toBe(1);
   });
 
-  test.failing("a rejected stored state is applied atomically", async () => {
+  test("a rejected stored state is applied atomically", async () => {
     const memory = rawMemory({
       atomic: JSON.stringify({
         version: 1,
@@ -245,7 +245,6 @@ describe("reliability: persistence corruption and failures", () => {
 
     await tick();
     expect(errors).toEqual(["load"]);
-    // `n` is applied before the method key throws, leaving partial state.
     expect(store.n.value).toBe(0);
   });
 });

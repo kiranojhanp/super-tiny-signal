@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- `bindAttr` now rejects `javascript:` / `vbscript:` / `data:text/html` URLs, inline `on*` handlers, and `srcdoc`.
+- `setState` now validates every key before applying anything and ignores inherited enumerable keys.
+
+### Fixed
+
+- `deepEqual` terminates on cyclic objects and handles cyclic Maps/arrays.
+- `scopeCleanup` preserves bindings when a node is moved/reconnected instead of removed.
+- `persist` reports a load error and finishes hydration when an adapter returns a non-string value.
+- Store updates are atomic: a rejected update no longer applies a partial state.
+
 ## [0.1.0] - 2026-12-02
 
 ### 💥 Breaking changes

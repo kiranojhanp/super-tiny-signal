@@ -42,7 +42,9 @@ function ensureObserver(): void {
         nodeIndex++
       ) {
         const removedNode = record.removedNodes.item(nodeIndex);
-        if (removedNode) cleanupNode(removedNode);
+        // A move reports the node in removedNodes but reconnects it in the
+        // same mutation batch. Keep its bindings in that case.
+        if (removedNode && !removedNode.isConnected) cleanupNode(removedNode);
       }
     }
   });

@@ -22,12 +22,8 @@ test("a genuinely removed node disposes its bindings", () => {
   expect(result.removeCalls).toBe(1);
 });
 
-test.failing(
-  "moving a still-connected node does not dispose its bindings",
-  () => {
-    const result = run(true);
-    expect(result.isConnected).toBe(true);
-    // Current cleanup ignores isConnected and tears the binding down.
-    expect(result.removeCalls).toBe(0);
-  }
-);
+test("moving a still-connected node does not dispose its bindings", () => {
+  const result = run(true);
+  expect(result.isConnected).toBe(true);
+  expect(result.removeCalls).toBe(0);
+});

@@ -95,8 +95,9 @@ export function persist<T>(
           try {
             // storedValue should be a JSON string from the storage adapter
             if (typeof storedValue !== 'string') {
-              console.error('Expected stored value to be a string, got:', typeof storedValue);
-              return;
+              throw new Error(
+                `[persist:${name}] Expected the storage adapter to return a string, got ${typeof storedValue}.`
+              );
             }
             const parsed = JSON.parse(storedValue);
 

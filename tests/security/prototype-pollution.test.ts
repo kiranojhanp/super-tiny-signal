@@ -60,18 +60,14 @@ describe("security: prototype pollution", () => {
     expectNoGlobalPollution();
   });
 
-  test.failing(
-    "inherited enumerable keys in an updater cannot mutate store state",
-    () => {
-      const store = createStore(() => ({ count: 0 }));
-      const malicious = Object.create({ count: 999 }) as { count: number };
+  test("inherited enumerable keys in an updater cannot mutate store state", () => {
+    const store = createStore(() => ({ count: 0 }));
+    const malicious = Object.create({ count: 999 }) as { count: number };
 
-      store.setState(malicious);
+    store.setState(malicious);
 
-      // for..in walks the prototype chain, so the inherited key is applied.
-      expect(store.count.value).toBe(0);
-    }
-  );
+    expect(store.count.value).toBe(0);
+  });
 
   test("persisted __proto__ payload does not pollute globals", async () => {
     const data: Record<string, string> = {

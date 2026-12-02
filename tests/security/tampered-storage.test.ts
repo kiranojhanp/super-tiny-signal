@@ -126,8 +126,10 @@ describe("security: tampered storage payloads", () => {
 
     expect(errors).toEqual(["load"]);
     expect(typeof store.inc).toBe("function");
+    // The rejected payload is applied atomically: n was not partially loaded.
+    expect(store.n.value).toBe(0);
     store.inc();
-    expect(store.n.value).toBe(6);
+    expect(store.n.value).toBe(1);
   });
 
   test("persisted getState/setState/subscribe keys cannot replace methods", async () => {
@@ -167,32 +169,23 @@ describe("security: tampered storage payloads", () => {
     }
   );
 
-  test.failing(
-    "a non-string adapter value either hydrates or reports an error",
-    async () => {
-      const { adapter } = storageWith({ version: 1, state: { n: 7 } });
-      const errors: string[] = [];
-      const originalError = console.error;
-      console.error = () => {};
-      try {
-        const store = createStore<{ n: number; inc: () => void }>(
-          persist(
-            (set) => ({ n: 0, inc: () => set((s) => ({ n: s.n + 1 })) }),
-            {
-              name: "s",
-              storage: adapter,
-              onError: (_error, operation) => errors.push(operation),
-            }
-          )
-        );
-        await tick();
+  test("a non-string adapter value reports an error and still hydrates", async () => {
+    const { adapter } = storageWith({ version: 1, state: { n: 7 } });
+    const errors: string[] = [];
+    const store = createStore<{ n: number; inc: () => void }>(
+      persist(
+        (set) => ({ n: 0, inc: () => set((s) => ({ n: s.n + 1 })) }),
+        {
+          name: "s",
+          storage: adapter,
+          onError: (_error, operation) => errors.push(operation),
+        }
+      )
+    );
+    await tick();
 
-        // Current behavior: logs, returns early, never marks hydration complete.
-        expect(store.n.value).toBe(7);
-        expect(errors.length).toBeGreaterThan(0);
-      } finally {
-        console.error = originalError;
-      }
-    }
-  );
+    expect(errors).toEqual(["load"]);
+    expect(store.n.value).toBe(0);
+    expect(store.hydrated?.value).toBe(true);
+  });
 });

@@ -10,31 +10,36 @@ import { persist } from "../../src/persist/persist.js";
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("security: denial of service resistance", () => {
-  test.failing("deepEqual terminates on cyclic objects", () => {
+  test("deepEqual terminates on cyclic objects", () => {
     const a: Record<string, unknown> = {};
     const b: Record<string, unknown> = {};
     a.self = a;
     b.self = b;
 
-    // Current implementation recurses until the stack overflows.
-    expect(() => deepEqual(a, b)).not.toThrow();
+    expect(deepEqual(a, b)).toBe(true);
   });
 
-  test.failing(
-    "a cyclic store value with deepEquality enabled does not overflow",
-    () => {
-      const first: Record<string, unknown> = {};
-      first.self = first;
-      const store = createStore(
-        () => ({ value: first }),
-        { deepEquality: true }
-      );
-      const second: Record<string, unknown> = {};
-      second.self = second;
+  test("deepEqual distinguishes a cycle from a non-cyclic value", () => {
+    const a: Record<string, unknown> = {};
+    a.self = a;
+    const b: Record<string, unknown> = { self: {} };
 
-      expect(() => store.setState({ value: second })).not.toThrow();
-    }
-  );
+    expect(deepEqual(a, b)).toBe(false);
+  });
+
+  test("a cyclic store value with deepEquality enabled does not overflow", () => {
+    const first: Record<string, unknown> = {};
+    first.self = first;
+    const store = createStore(
+      () => ({ value: first }),
+      { deepEquality: true }
+    );
+    const second: Record<string, unknown> = {};
+    second.self = second;
+
+    expect(() => store.setState({ value: second })).not.toThrow();
+    expect(store.getState().value).toBe(first);
+  });
 
   test("5,000 effects on one signal each run exactly once", async () => {
     const N = 5_000;

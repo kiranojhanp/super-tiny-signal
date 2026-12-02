@@ -74,40 +74,51 @@ export function createStore<T extends Record<string, unknown>>(
       typeof partialUpdate === "function"
         ? partialUpdate(currentState)
         : partialUpdate;
-    let changed = false;
-    for (const key in update) {
-      if (Object.prototype.hasOwnProperty.call(store, key)) {
-        const newValue = update[key];
-        const prop = store[key];
-        if (isSignal(prop)) {
-          // Choose the equality check based on config.
-          const equalityCheck = config.deepEquality ? deepEqual : Object.is;
 
-          // Update only if the value has really changed.
-          if (!equalityCheck(prop.value, newValue)) {
-            prop.value = newValue;
-            changed = true;
-          }
-        } else if (typeof prop === "function") {
-          // Spreading the previous state (`{ ...state, count: 1 }`) carries the
-          // store's own methods along unchanged; that is not an update.
-          if (newValue === prop) continue;
-          // Attempting to replace a function/method - this is not allowed
-          throw new Error(
-            `Cannot update function property "${key}". Store methods are immutable.`
-          );
-        } else {
-          // This shouldn't happen with proper initialization, but handle it gracefully
-          throw new Error(
-            `Cannot update property "${key}": not a signal. This indicates a store initialization error.`
-          );
-        }
-      } else {
+    if (update == null || typeof update !== "object") return;
+
+    // Validate every key before mutating anything. This keeps a rejected
+    // update atomic (persisted data can contain method-shaped keys).
+    const pending: Array<{ signal: Signal<unknown>; value: unknown }> = [];
+    for (const key of Object.keys(update)) {
+      const newValue = (update as Record<string, unknown>)[key];
+
+      if (!Object.prototype.hasOwnProperty.call(store, key)) {
         console.warn(`Store property "${key}" does not exist.`);
+        continue;
+      }
+
+      const prop = store[key];
+      if (isSignal(prop)) {
+        // Choose the equality check based on config.
+        const equalityCheck = config.deepEquality ? deepEqual : Object.is;
+
+        // Update only if the value has really changed.
+        if (!equalityCheck(prop.value, newValue)) {
+          pending.push({ signal: prop as Signal<unknown>, value: newValue });
+        }
+      } else if (typeof prop === "function") {
+        // Spreading the previous state (`{ ...state, count: 1 }`) carries the
+        // store's own methods along unchanged; that is not an update.
+        if (newValue === prop) continue;
+        // Attempting to replace a function/method - this is not allowed
+        throw new Error(
+          `Cannot update function property "${key}". Store methods are immutable.`
+        );
+      } else {
+        // This shouldn't happen with proper initialization, but handle it gracefully
+        throw new Error(
+          `Cannot update property "${key}": not a signal. This indicates a store initialization error.`
+        );
       }
     }
+
+    for (const item of pending) {
+      item.signal.value = item.value as never;
+    }
+
     // Don't wake subscribers for a no-op update.
-    if (changed) scheduleNotify();
+    if (pending.length > 0) scheduleNotify();
   };
 
   // Reserved property names that cannot be used in store state

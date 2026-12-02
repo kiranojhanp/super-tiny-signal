@@ -60,19 +60,25 @@ describe("security: DOM binding and injection", () => {
     expect(node.textContent).toBe("");
   });
 
-  test.failing("bindAttr refuses javascript: URLs", () => {
+  test("bindAttr refuses javascript: URLs", () => {
     const anchor = element("a");
     disposers.push(bindAttr(anchor, "href", () => "javascript:alert(1)"));
 
-    // Current behavior stores the dangerous URL verbatim.
     expect(anchor.getAttribute("href")).toBeNull();
   });
 
-  test.failing("bindAttr does not create executable on* attribute handlers", () => {
+  test("bindAttr does not create executable on* attribute handlers", () => {
     const node = element();
     disposers.push(bindAttr(node, "onclick", () => "window.__xss=1"));
 
     expect(node.getAttribute("onclick")).toBeNull();
+  });
+
+  test("bindAttr still sets safe URLs", () => {
+    const anchor = element("a");
+    disposers.push(bindAttr(anchor, "href", () => "https://example.com/a"));
+
+    expect(anchor.getAttribute("href")).toBe("https://example.com/a");
   });
 
   test("a hostile attribute name cannot smuggle a second attribute", () => {
