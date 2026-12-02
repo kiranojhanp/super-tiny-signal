@@ -154,11 +154,11 @@ describe("flushEffects", () => {
     effectRan = false;
     setCount(5);
 
-    expect(effectRan).toBe(false); // Effect hasn't run yet
+    // Effects flush synchronously in the kernel.
+    expect(effectRan).toBe(true);
 
     await flushEffects();
-
-    expect(effectRan).toBe(true); // Effect ran after flush
+    expect(effectRan).toBe(true);
   });
 
   test("should return a promise", async () => {
@@ -417,10 +417,12 @@ describe("Edge Cases", () => {
     
     expect(runs).toBe(1);
     
-    // Rapid updates
-    for (let i = 1; i <= 100; i++) {
-      setCount(i);
-    }
+    // Rapid updates inside a batch coalesce to one delivery.
+    batch(() => {
+      for (let i = 1; i <= 100; i++) {
+        setCount(i);
+      }
+    });
     
     await flushEffects();
     
@@ -526,9 +528,11 @@ describe("Edge Cases", () => {
       });
     });
     
-    setCount(1);
-    setCount(2);
-    setCount(3);
+    batch(() => {
+      setCount(1);
+      setCount(2);
+      setCount(3);
+    });
     
     await flushEffects();
     

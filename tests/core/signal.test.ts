@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { signal } from "../../src/core/signal.js";
-import { effect, flushEffects } from "../../src/core/effect.js";
+import { batch, effect, flushEffects } from "../../src/core/effect.js";
 
 describe("Signal", () => {
   test("should create a signal with initial value", () => {
@@ -296,10 +296,12 @@ describe("Signal", () => {
       
       expect(effectRuns).toBe(1);
       
-      // Rapid updates
-      for (let i = 1; i <= 100; i++) {
-        setCount(i);
-      }
+      // Rapid updates inside a batch coalesce to one delivery.
+      batch(() => {
+        for (let i = 1; i <= 100; i++) {
+          setCount(i);
+        }
+      });
       
       await flushEffects();
       expect(lastValue).toBe(100);
