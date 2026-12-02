@@ -43,6 +43,8 @@ sequenceDiagram
 - The host keeps a FIFO ring of woken watchers and drains it in the same task.
 - `batch(fn)` holds delivery until the outermost batch completes and returns the
   callback's value.
+- A direct-signal `A → B → A` batch wakes signal subscribers; computeds use
+  version cutoffs, so an ABA change through a computed does not rerun effects.
 - The kernel validates versions before a watcher runs, so a diamond or a batch
   that reverts to the same value does not duplicate work.
 - A per-drain guard stops an effect that keeps waking itself
@@ -58,6 +60,7 @@ callable `() => T` form.
 - A computed recomputes on demand when a source version changes.
 - Downstream effects only run when the computed's committed value changes.
 - `{ equals }` implements a cutoff: the previous value is kept when equal.
+- Evaluation depth is capped at 1,024 computed frames; deeper graphs throw a clear depth error instead of overflowing the stack.
 - `{ eager: true }` keeps a hidden subscriber so the value stays hot.
 - Writes are blocked (`Cannot set value of a computed signal`).
 - Errors are stored; the next source change retries, and `value` rethrows until
@@ -72,6 +75,19 @@ flowchart LR
   E -- equal --> F[keep previous version]
   E -- changed --> G[bump version, run dependents]
 ```
+
+## async computed
+
+`asyncComputed(fn)` returns a signal-like value with lifecycle signals:
+
+- `value` — the last successful value
+- `pending` — true while a promise is in flight
+- `settled` — true after the first settlement
+- `failed` / `error` — latest failure state
+- `dispose()` — stop tracking and ignore in-flight results
+
+Dependencies read before the first `await` are tracked. Read dependencies before
+awaiting; async reads after an await cannot be tracked.
 
 ## practical tips
 

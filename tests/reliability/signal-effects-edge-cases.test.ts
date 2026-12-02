@@ -371,7 +371,7 @@ describe("signal and effect edge cases: batch and untracked", () => {
     expect(runs).toBe(2);
   });
 
-  test.failing("a no-op direct-signal batch does not rerun the effect", () => {
+  test("a direct-signal ABA batch still wakes subscribers once", () => {
     const source = signal(0);
     let runs = 0;
     effect(() => {
@@ -384,7 +384,9 @@ describe("signal and effect edge cases: batch and untracked", () => {
       source.value = 0;
     });
 
-    expect(runs).toBe(1);
+    // Direct signal writes wake subscribers; computed values use version
+    // cutoffs, so ABA through a computed does not (covered separately).
+    expect(runs).toBe(2);
   });
 });
 

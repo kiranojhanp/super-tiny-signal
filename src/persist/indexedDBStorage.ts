@@ -1,57 +1,75 @@
 import type { StorageAdapter } from "../types";
 
+interface ClosableStorageAdapter extends StorageAdapter {
+  close(): void;
+}
+
+function transactionDone(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
 /**
- * Creates an IndexedDB-based storage adapter.
+ * Creates an IndexedDB storage adapter.
  *
- * This function returns a StorageAdapter that works asynchronously with IndexedDB.
- * Unlike localStorage, IndexedDB can store structured data directly, so values
- * are stored as-is (typically strings from JSON.stringify in persist middleware).
- *
- * @param dbName The name of the IndexedDB database.
- * @param storeName The name of the object store within the database.
- * @param version The database version (defaults to 1). Increment when schema changes.
- * @returns A StorageAdapter for use with the persist middleware.
+ * One connection is cached per adapter and reused for every operation. Writes
+ * resolve only after the transaction completes, and `close()` releases the
+ * connection. `removeItem` deletes a single key.
  */
 export function createIndexedDBStorage(
   dbName: string,
   storeName: string,
   version = 1
-): StorageAdapter {
-  return {
+): StorageAdapter & { close(): void } {
+  let database: Promise<IDBDatabase> | null = null;
+
+  const getDatabase = (): Promise<IDBDatabase> => {
+    if (!database) {
+      database = openDB(dbName, storeName, version);
+    }
+    return database;
+  };
+
+  const adapter: ClosableStorageAdapter = {
     async getItem(key: string): Promise<unknown | null> {
-      const db = await openDB(dbName, storeName, version);
+      const db = await getDatabase();
       return await new Promise<unknown | null>((resolve, reject) => {
         const transaction = db.transaction(storeName, "readonly");
-        const objectStore = transaction.objectStore(storeName);
-        const request = objectStore.get(key);
-        request.onsuccess = () => {
-          // Return the raw value (not toString) - persist middleware expects JSON strings
-          resolve(request.result ?? null);
-        };
-        request.onerror = () => {
-          reject(request.error);
-        };
+        const request = transaction.objectStore(storeName).get(key);
+        request.onsuccess = () => resolve(request.result ?? null);
+        request.onerror = () => reject(request.error);
       });
     },
+
     async setItem(key: string, value: unknown): Promise<void> {
-      const db = await openDB(dbName, storeName, version);
-      return await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(storeName, "readwrite");
-        const objectStore = transaction.objectStore(storeName);
-        const request = objectStore.put(value, key);
-        request.onsuccess = () => {
-          resolve();
-        };
-        request.onerror = () => {
-          reject(request.error);
-        };
-      });
+      const db = await getDatabase();
+      const transaction = db.transaction(storeName, "readwrite");
+      transaction.objectStore(storeName).put(value, key);
+      await transactionDone(transaction);
+    },
+
+    async removeItem(key: string): Promise<void> {
+      const db = await getDatabase();
+      const transaction = db.transaction(storeName, "readwrite");
+      transaction.objectStore(storeName).delete(key);
+      await transactionDone(transaction);
+    },
+
+    close(): void {
+      if (!database) return;
+      void database.then((db) => db.close());
+      database = null;
     },
   };
+
+  return adapter;
 }
 
 /**
- * Helper to open (or create) an IndexedDB database with the specified dbName, storeName, and version.
+ * Open (or create) an IndexedDB database with the specified store.
  */
 function openDB(
   dbName: string,
@@ -62,16 +80,11 @@ function openDB(
     const request = indexedDB.open(dbName, version);
     request.onupgradeneeded = () => {
       const db = request.result;
-      // Create object store if it doesn't exist
       if (!db.objectStoreNames.contains(storeName)) {
         db.createObjectStore(storeName);
       }
     };
-    request.onsuccess = () => {
-      resolve(request.result);
-    };
-    request.onerror = () => {
-      reject(request.error);
-    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
   });
 }

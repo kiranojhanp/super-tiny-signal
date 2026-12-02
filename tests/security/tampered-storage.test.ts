@@ -157,17 +157,25 @@ describe("security: tampered storage payloads", () => {
     }
   });
 
-  test.failing(
-    "runtime types from storage are validated",
-    async () => {
-      const { store } = makeStore(
-        JSON.stringify({ version: 1, state: { n: "not-a-number" } })
-      );
-      await tick();
-      // The store currently accepts the string despite the static type.
-      expect(typeof store.n.value).toBe("number");
-    }
-  );
+  test("runtime types from storage can be validated", async () => {
+    const errors: string[] = [];
+    const store = createStore<{ n: number }>(
+      persist(() => ({ n: 0 }), {
+        name: "s",
+        storage: storageWith({
+          version: 1,
+          state: { n: "not-a-number" },
+        }).adapter,
+        validate: (state) =>
+          typeof (state as { n?: unknown }).n === "number",
+        onError: (_error, operation) => errors.push(operation),
+      })
+    );
+
+    await tick();
+    expect(errors).toEqual(["load"]);
+    expect(store.n.value).toBe(0);
+  });
 
   test("an object-valued adapter hydrates and marks completion", async () => {
     const { adapter } = storageWith({ version: 1, state: { n: 7 } });

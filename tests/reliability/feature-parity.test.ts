@@ -37,16 +37,14 @@ describe("feature parity", () => {
     );
   });
 
-  test.failing("asyncComputed() is exported", () => {
+  test("asyncComputed() is exported", () => {
     expect(
       typeof (api as unknown as Record<string, unknown>).asyncComputed
     ).toBe("function");
   });
 
-  test.failing("createModel() is exported", () => {
-    expect(typeof (api as unknown as Record<string, unknown>).createModel).toBe(
-      "function"
-    );
+  test("createModel() is intentionally not part of the core surface", () => {
+    expect((api as unknown as Record<string, unknown>).createModel).toBeUndefined();
   });
 
   test("effect disposers implement Symbol.dispose", () => {

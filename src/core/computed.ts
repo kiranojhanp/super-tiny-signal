@@ -5,6 +5,22 @@ import { peekValue, readValue, trackSignal } from "./reactive/engine.js";
 import { effect, untracked } from "./effect.js";
 
 const COMPUTED_BRAND = Symbol.for("super-tiny-signal");
+const MAX_EVALUATION_DEPTH = 1024;
+let evaluationDepth = 0;
+
+function enterEvaluation(): void {
+  if (evaluationDepth >= MAX_EVALUATION_DEPTH) {
+    throw new Error(
+      `Computed evaluation depth exceeded (${MAX_EVALUATION_DEPTH}). ` +
+        "Use a flatter dependency graph."
+    );
+  }
+  evaluationDepth++;
+}
+
+function exitEvaluation(): void {
+  evaluationDepth--;
+}
 
 export interface ComputedOptions<T> {
   eager?: boolean;
@@ -51,13 +67,18 @@ export class Computed<T> {
   }
 
   get value(): T {
+    enterEvaluation();
     try {
-      return readValue(this._node) as T;
-    } catch (error) {
-      // The kernel pulls before it tracks. If the pull threw, attach the
-      // dependency explicitly so a later input change can retry and recover.
-      trackSignal(this._node);
-      throw error;
+      try {
+        return readValue(this._node) as T;
+      } catch (error) {
+        // The kernel pulls before it tracks. If the pull threw, attach the
+        // dependency explicitly so a later input change can retry and recover.
+        trackSignal(this._node);
+        throw error;
+      }
+    } finally {
+      exitEvaluation();
     }
   }
 
@@ -66,7 +87,12 @@ export class Computed<T> {
   }
 
   peek(): T {
-    return peekValue(this._node) as T;
+    enterEvaluation();
+    try {
+      return peekValue(this._node) as T;
+    } finally {
+      exitEvaluation();
+    }
   }
 
   subscribe(listener: (value: T) => void): () => void {

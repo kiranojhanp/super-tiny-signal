@@ -16,6 +16,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `shallow` equality utility and React `useShallow` selector.
 - Storage adapters support `removeItem`; persistence stores one JSON layer and reads legacy double-encoded data.
 
+## [Unreleased]
+
+### Added
+
+- Persist options: `migrate`, `merge`, `partialize`, `skipHydration`, `validate`, `onRehydrateStorage`, `onHydrate`, and `onFinishHydration`.
+- Persist API: `store.persist.rehydrate()`, `hasHydrated()`, `clearStorage()`, `onHydrate()`, `onFinishHydration()`, and `getOptions()`.
+- Store `getInitialState()` and selector subscriptions with `equalityFn`/`fireImmediately`.
+- Subscriber callbacks now receive `(state, previousState)`.
+- `shallow` equality utility and React `useShallow` selector.
+- `asyncComputed()` with `pending`, `settled`, `failed`, and `error` signals.
+- Cached IndexedDB connections, queued transaction completion, `close()`, and `removeItem()`.
+- Storage adapters support `removeItem`; persistence stores one JSON layer and reads legacy double-encoded data.
+
+### Fixed
+
+- `bindText` survives values whose `toString()` throws.
+- Deep computed chains fail with a clear depth error instead of a stack overflow.
+- Pre-hydration absolute object updates and direct-signal ABA batches are documented, tested semantics instead of tracked defects.
+
+### Removed
+
+- `createModel()` is not part of the supported core surface; model composition should use stores or nested signals.
+
 ## [0.1.1] - 2026-12-02
 
 ### Security

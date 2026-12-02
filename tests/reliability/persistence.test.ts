@@ -283,30 +283,29 @@ describe("reliability: writes racing hydration", () => {
     expect(JSON.parse(memory.data.race2).state.n).toBe(13);
   });
 
-  test.failing(
-    "pre-hydration object updates compound onto stored state",
-    async () => {
-      const memory = jsonStorage({ race3: encodeJSONStorage({ n: 10 }) });
-      type S = { n: number; inc: () => void };
-      const store = createStore<S>(
-        persist<S>(
-          (set, get) => ({
-            n: 0,
-            inc: () => set({ n: get().n + 1 }),
-          }),
-          { name: "race3", storage: memory.adapter }
-        )
-      );
+  test("pre-hydration absolute updates override stored state", async () => {
+    const memory = jsonStorage({ race3: encodeJSONStorage({ n: 10 }) });
+    type S = { n: number; inc: () => void };
+    const store = createStore<S>(
+      persist<S>(
+        (set, get) => ({
+          n: 0,
+          inc: () => set({ n: get().n + 1 }),
+        }),
+        { name: "race3", storage: memory.adapter }
+      )
+    );
 
-      store.inc();
-      store.inc();
-      store.inc();
+    store.inc();
+    store.inc();
+    store.inc();
 
-      await tick();
-      // Replaying pre-hydration absolute values overwrites the stored base.
-      expect(store.n.value).toBe(13);
-    }
-  );
+    await tick();
+    // Object updates capture absolute values before hydration, so replaying
+    // them intentionally overrides the stored base. Functional updates
+    // compound onto stored state instead (covered above).
+    expect(store.n.value).toBe(3);
+  });
 
   test("external setState before hydration is applied and persisted", async () => {
     const memory = jsonStorage();

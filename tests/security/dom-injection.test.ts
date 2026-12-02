@@ -126,7 +126,7 @@ describe("security: DOM binding and injection", () => {
     expect(calls).toBe(1);
   });
 
-  test.failing("bindText survives an object whose toString throws", () => {
+  test("bindText survives an object whose toString throws", () => {
     const evil = {
       toString() {
         throw new Error("toString boom");
@@ -135,5 +135,6 @@ describe("security: DOM binding and injection", () => {
     const node = element();
 
     expect(() => bindText(node, () => evil)).not.toThrow();
+    expect(node.textContent).toBe("");
   });
 });

@@ -149,6 +149,7 @@ import {
   signal,
   derived,
   computed,
+  asyncComputed,
   effect,
   batch,
   untracked,

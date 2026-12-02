@@ -19,10 +19,10 @@ bun test tests/react          # useSyncExternalStore, StrictMode, concurrent ren
 
 ## Conventions
 
-- Tests marked `test.failing(...)` document a **known defect**: they fail against
-  the current implementation and are counted as passing by Bun. If the behavior
-  is fixed, Bun reports the `.failing` test as a failure, prompting removal of
-  the marker.
+- There are currently no `test.failing(...)` markers. Known gaps are either
+  fixed or deliberately removed from the supported surface.
+- `tests/reliability/feature-parity.test.ts` documents the intentional
+  boundaries of the core surface.
 - `tests/reliability/signal-effects-edge-cases.test.ts`,
   `tests/reliability/graph-integrity.test.ts`, and
   `tests/react/react-hooks-edge-cases.test.tsx` hold edge-case coverage for

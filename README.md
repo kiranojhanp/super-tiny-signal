@@ -2,7 +2,7 @@
 
 Tiny, fast, framework-agnostic reactive state for TypeScript.
 
-- Signals, computed values, effects, batching, and stores.
+- Signals, computed values, async computed values, effects, batching, and stores.
 - Optional React adapter via `super-tiny-signal/react`.
 - Persistence helpers for localStorage and IndexedDB.
 - No framework required; works with plain HTML and any renderer.

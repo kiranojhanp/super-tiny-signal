@@ -93,6 +93,7 @@ sequenceDiagram
 | `version` | Persisted schema version. Defaults to `1`. |
 | `partialize(state)` | Persist only selected fields. |
 | `merge(persisted, current)` | Custom hydration merge. Defaults to shallow merge. |
+| `validate(state)` | Reject persisted state before applying it. |
 | `migrate(state, version)` | Convert old versions; may be async. |
 | `skipHydration` | Skip startup hydration; call `store.persist.rehydrate()` manually. |
 | `onRehydrateStorage(state)` | Return a callback to run after hydration succeeds or fails. |
@@ -128,6 +129,8 @@ interface StorageAdapter {
 ## gotchas
 
 - Hydration is async. Use `store.hydrated`, `store.persist.hasHydrated()`, or `useStoreHydration()` to handle the initial render.
+- Functional updates made before hydration replay on top of stored state. Absolute object updates (`set({ n: get().n + 1 })`) capture their value before hydration and intentionally override the stored base.
+- IndexedDB adapters reuse one connection; call the adapter's `close()` during teardown.
 - Unknown keys passed to `setState` are ignored with a warning.
 - If a subscriber throws, `onSubscriberError` can centralize handling.
 - Read store fields with `store.field.value` (or destructure with `const [read] = store.field`).

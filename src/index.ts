@@ -1,6 +1,7 @@
 // Exporting core-related utilities and classes
 export { Signal, signal } from "./core/signal";
 export { Computed, computed, derived } from "./core/computed";
+export { asyncComputed } from "./core/asyncComputed";
 export { effect, batch, untracked, action } from "./core/effect";
 export { bindText } from "./dom/bindText";
 export { bindAttr } from "./dom/bindAttr";

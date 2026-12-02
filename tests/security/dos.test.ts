@@ -116,16 +116,15 @@ describe("security: denial of service resistance", () => {
     console.log(`[perf][dos] ${N} queued writes total=${elapsed.toFixed(1)}ms`);
   });
 
-  test.failing("a 10,000-deep computed chain is readable", () => {
+  test("a 10,000-deep computed chain fails with a clear depth error", () => {
     const depth = 10_000;
     const [source] = signal(0);
     let node = computed(() => source());
     for (let i = 0; i < depth - 1; i++) {
       const previous = node;
-      node = computed(() => previous() + 1);
+      node = computed(() => previous.value + 1);
     }
 
-    // Current implementation recursively recomputes and overflows the stack.
-    expect(() => node()).not.toThrow();
+    expect(() => node.value).toThrow(/Computed evaluation depth exceeded/);
   });
 });

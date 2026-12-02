@@ -129,6 +129,8 @@ export interface PersistenceOptions<T = unknown> {
   partialize?: (state: T) => unknown;
   /** Combine persisted state with the current state. Defaults to a shallow merge. */
   merge?: (persistedState: unknown, currentState: T) => T;
+  /** Validate the persisted state before applying it. */
+  validate?: (persistedState: unknown) => boolean;
   /** Migrate state loaded from an older version. */
   migrate?: (
     persistedState: unknown,

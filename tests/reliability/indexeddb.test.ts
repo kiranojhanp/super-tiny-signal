@@ -25,6 +25,12 @@ function createFakeIndexedDB() {
     transaction() {
       transactions++;
       const request = new FakeRequest();
+      const transaction = {
+        oncomplete: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onabort: null as (() => void) | null,
+        objectStore: () => objectStore,
+      };
       const objectStore = {
         get(key: string) {
           queueMicrotask(() => {
@@ -38,11 +44,20 @@ function createFakeIndexedDB() {
             data.set(key, value);
             request.result = value;
             request.onsuccess?.();
+            transaction.oncomplete?.();
+          });
+          return request;
+        },
+        delete(key: string) {
+          queueMicrotask(() => {
+            data.delete(key);
+            request.onsuccess?.();
+            transaction.oncomplete?.();
           });
           return request;
         },
       };
-      return { objectStore: () => objectStore };
+      return transaction;
     },
   });
 
@@ -91,16 +106,32 @@ describe("reliability: IndexedDB adapter", () => {
     });
   });
 
-  test.failing("reuses and closes the IndexedDB connection", async () => {
+  test("reuses and closes the IndexedDB connection", async () => {
     await withFakeIndexedDB(async (fake) => {
       const adapter = createIndexedDBStorage("db", "store", 1);
       await adapter.getItem("key");
       await adapter.setItem("key", { n: 1 });
 
-      const { opens, closes } = fake.stats();
-      // A new connection is opened for each operation and never closed.
-      expect(opens).toBe(1);
-      expect(closes).toBeGreaterThanOrEqual(1);
+      let stats = fake.stats();
+      expect(stats.opens).toBe(1);
+      expect(stats.closes).toBe(0);
+
+      adapter.close();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      stats = fake.stats();
+      expect(stats.closes).toBe(1);
+    });
+  });
+
+  test("removeItem deletes one key", async () => {
+    await withFakeIndexedDB(async (fake) => {
+      const adapter = createIndexedDBStorage("db", "store", 1);
+      await adapter.setItem("a", 1);
+      await adapter.setItem("b", 2);
+      await adapter.removeItem("a");
+      expect(fake.data.has("a")).toBe(false);
+      expect(fake.data.get("b")).toBe(2);
     });
   });
 });

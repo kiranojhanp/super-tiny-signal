@@ -136,6 +136,16 @@ export function persist<T>(
           }
           if (version !== hydrationVersion) return;
 
+          if (
+            loadedState !== undefined &&
+            currentOptions.validate &&
+            !currentOptions.validate(loadedState)
+          ) {
+            throw new Error(
+              `[persist:${currentOptions.name}] Stored state failed validation.`
+            );
+          }
+
           if (loadedState !== undefined) {
             storedStateApplied = true;
             const currentState = get();
