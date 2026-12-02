@@ -9,7 +9,7 @@ If you are new to the project, read in this order:
 3. [Reactivity internals](reactivity.md)
 4. [Store and persistence](store-and-persistence.md)
 5. [React integration](react.md)
-6. [API and 0.2 migration](migration/0.2.md)
+6. [API and 0.1.2 migration](migration/0.1.2.md)
 
 ## Architecture at a glance
 

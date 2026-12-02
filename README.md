@@ -85,7 +85,7 @@ applicable. See [benchmark methodology and full results](benchmarks/README.md).
 | [React integration](docs/react.md) | Hooks, Provider, selectors, hydration, Suspense, SSR |
 | [Reactivity internals](docs/reactivity.md) | Dependency tracking, versions, batching, disposal |
 | [Store and persistence](docs/store-and-persistence.md) | Store lifecycle, subscriptions, adapters, hydration |
-| [API and 0.2 migration](docs/migration/0.2.md) | Object/tuple API, sync effects, persistence changes |
+| [API and 0.1.2 migration](docs/migration/0.1.2.md) | Object/tuple API, sync effects, persistence changes |
 | [Architecture overview](docs/README.md) | Module map and package formats |
 | [Benchmarks](benchmarks/README.md) | Methodology and complete results |
 | [Tests](tests/README.md) | Reliability, security, performance, React, package tests |
