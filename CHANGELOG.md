@@ -5,7 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-02
+
+### 💥 Breaking changes
+
+- `signal()` now returns a `Signal<T>` object. Read/write through `.value`, use `.peek()`/`.subscribe()`, or destructure (`const [get, set] = signal(0)`) via `Symbol.iterator`. It is no longer an array.
+- `computed()` now returns a `Computed<T>` object with `.value`. It is no longer callable; use `.value` or `derived()` when a callable getter is needed.
+- Effects now flush synchronously. `flushEffects()` remains as an awaitable compatibility shim.
+- Signal branding changed to `Symbol.for("super-tiny-signal")`.
+- Package now exposes an `exports` map and a separate `super-tiny-signal/react` subpath. Deep imports outside the documented entry points may need updating.
+- `batch()` returns the callback result.
+- A signal/computed placed in a store is now recognized as reactive rather than as a method.
+
+### 🚀 Performance
+
+- Replaced the Set-based reactive core with a versioned, intrusive linked-graph engine (`src/core/reactive`).
+- Added a native benchmark suite; the engine is at parity or faster than Preact Signals on all eight native workloads.
+- Added graph integrity, fuzz, security, memory, and React performance tests.
+
+### ✨ Added
+
+- React adapter at `super-tiny-signal/react`: `Provider`, `useSignal`, `useSignalValue`, `useSetSignal`, `useSignalState`, `useComputed`, `useComputedValue`, `useSignalEffect`, `useStore`, `useStoreValue`, `useSetState`, `useStoreState`, `useStoreSelector`, `useStoreHydration`, `useHydrateStore`, `useStoreCallback`, and `useSignalCallback`.
+- OIDC trusted-publishing release workflow, CI workflow, provenance publishing, and package-content verification.
+- Async hydration signal for persisted stores and opt-in Suspense via `useStoreValue(store, { suspend: true })`.
+- `untracked()`, `action()`, signal `.subscribe()`, `Symbol.dispose` on effect disposers, and store support for computed fields.
+- Store and React SSR snapshots, selectors, provider isolation, and hydration helpers.
+
+### 🐛 Fixed
+
+- Eager computed chains no longer hang.
+- Computed errors are retained and recover after a dependency changes.
+- Subscription callbacks no longer create dependencies.
+- Computed equality now cuts off downstream effects.
+- Persisted updates are applied during hydration and replayed correctly.
+- `createJSONStorage` failures are reported through `onError`.
+- `deepEqual` handles Date, RegExp, Map, Set, and NaN.
+- Store no-op updates no longer notify subscribers; spread updaters preserve methods.
+
+## [0.0.2-beta.3]
 
 ### 💥 Breaking API Revision
 
