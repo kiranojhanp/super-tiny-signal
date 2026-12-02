@@ -10,6 +10,7 @@ import {
   useSignalCallback,
   useSignalValue,
   useStoreCallback,
+  useShallow,
   useStoreSelector,
   useStoreValue,
 } from "../../src/react/index.js";
@@ -315,5 +316,40 @@ describe("react hooks edge cases: callbacks and derived reads", () => {
       (count as unknown as { _node: { firstSub: { nextSub: unknown } | null } })
         ._node.firstSub?.nextSub
     ).toBeNull();
+  });
+});
+
+describe("react hooks edge cases: shallow selectors", () => {
+  test("useShallow skips renders when a selected object is shallow-equal", async () => {
+    const store = createStore(() => ({ a: 1, b: 2, c: 0 }));
+    let renders = 0;
+
+    function View() {
+      const selected = useStoreSelector(
+        useShallow((state: { a: number; b: number; c: number }) => ({
+          a: state.a,
+          b: state.b,
+        })),
+        store
+      );
+      renders++;
+      return <span data-testid="v">{selected.a}:{selected.b}</span>;
+    }
+
+    const view = render(<View />);
+    const initial = renders;
+
+    await act(async () => {
+      store.setState({ c: 1 });
+      await flushEffects();
+    });
+    expect(renders).toBe(initial);
+
+    await act(async () => {
+      store.setState({ a: 3 });
+      await flushEffects();
+    });
+    expect(view.getByTestId("v").textContent).toBe("3:2");
+    expect(renders).toBeGreaterThan(initial);
   });
 });

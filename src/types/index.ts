@@ -45,10 +45,25 @@ export interface HydrationSignal {
   peek(): boolean;
 }
 
+export interface StoreSubscribe<T> {
+  (listener: (state: T, previousState: T) => void): () => void;
+  <U>(
+    selector: (state: T) => U,
+    listener: (selectedState: U, previousSelectedState: U) => void,
+    options?: {
+      equalityFn?: (a: U, b: U) => boolean;
+      fireImmediately?: boolean;
+    }
+  ): () => void;
+}
+
 export type Store<T> = T & {
   getState: () => T;
+  getInitialState: () => T;
   setState: SetState<T>;
-  subscribe: (listener: (state: T) => void) => () => void;
+  subscribe: StoreSubscribe<T>;
+  /** Present when `persist` is applied. */
+  readonly persist?: PersistApi<T> | null;
   /** Present when a persistence middleware hydrates asynchronously. */
   readonly hydrated?: HydrationSignal | null;
 };
@@ -62,7 +77,10 @@ export interface CreateStoreConfig<T> {
   /**
    * Optional error handler for subscriber errors.
    */
-  onSubscriberError?: (error: unknown, subscriber: (state: T) => void) => void;
+  onSubscriberError?: (
+    error: unknown,
+    subscriber: (state: T, previousState: T) => void
+  ) => void;
 }
 
 export interface ComputedOptions<T> {
@@ -83,7 +101,10 @@ export type Dispose = () => void;
 export type Cleanup = void | (() => void);
 
 export interface StoreConfig<T> {
-  onSubscriberError?: (error: unknown, subscriber: (state: T) => void) => void;
+  onSubscriberError?: (
+    error: unknown,
+    subscriber: (state: T, previousState: T) => void
+  ) => void;
 }
 
 /**
@@ -104,10 +125,38 @@ export interface PersistenceOptions<T = unknown> {
   storage: StorageAdapter;
   /** Optional version number for migration support */
   version?: number;
+  /** Persist only the selected part of state. */
+  partialize?: (state: T) => unknown;
+  /** Combine persisted state with the current state. Defaults to a shallow merge. */
+  merge?: (persistedState: unknown, currentState: T) => T;
+  /** Migrate state loaded from an older version. */
+  migrate?: (
+    persistedState: unknown,
+    version: number
+  ) => unknown | PromiseLike<unknown>;
+  /** Skip automatic hydration; call store.persist.rehydrate() manually. */
+  skipHydration?: boolean;
+  /** Called before hydration; the returned callback runs afterwards. */
+  onRehydrateStorage?: (
+    state: T
+  ) => ((state?: T, error?: unknown) => void) | void;
+  /** Called when hydration starts. */
+  onHydrate?: (state: T) => void;
+  /** Called when hydration finishes (success or failure). */
+  onFinishHydration?: (state: T) => void;
   /** Callback invoked when hydration completes successfully */
   onHydrated?: (state: T) => void;
   /** Callback invoked when storage operations fail */
   onError?: (error: Error, operation: "load" | "save") => void;
+}
+
+export interface PersistApi<T> {
+  rehydrate: () => Promise<void>;
+  hasHydrated: () => boolean;
+  clearStorage: () => Promise<void> | void;
+  onHydrate: (listener: (state: T) => void) => () => void;
+  onFinishHydration: (listener: (state: T) => void) => () => void;
+  getOptions: () => PersistenceOptions<T>;
 }
 
 /**

@@ -23,6 +23,7 @@ import {
 } from "../core/computed.js";
 import { effect } from "../core/effect.js";
 import { createStore } from "../store/createStore.js";
+import { shallow } from "../utils/shallow.js";
 import type {
   EqualsFn,
   HydrationSignal,
@@ -68,7 +69,11 @@ export function Provider<T>({
     fallback.current = createStore(() => ({})) as Store<T>;
   }
   const value = store ?? fallback.current;
-  return createElement(StoreContext.Provider, { value }, children);
+  return createElement(
+    StoreContext.Provider,
+    { value: value as Store<unknown> },
+    children
+  );
 }
 
 export const SignalProvider = Provider;
@@ -270,6 +275,17 @@ export function useStoreState<T>(
  * Subscribe to a derived slice of store state. The component only re-renders
  * when `equals(previous, next)` is false.
  */
+/** Memoize a selector result with shallow equality. */
+export function useShallow<S, U>(selector: (state: S) => U): (state: S) => U {
+  const previous = useRef<U | undefined>(undefined);
+  return (state: S) => {
+    const next = selector(state);
+    if (shallow(previous.current, next)) return previous.current as U;
+    previous.current = next;
+    return next;
+  };
+}
+
 export function useStoreSelector<T, S>(
   selector: (state: T) => S,
   store?: Store<T>,

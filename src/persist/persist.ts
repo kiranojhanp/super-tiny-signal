@@ -1,163 +1,171 @@
-import { GetState, PersistenceOptions, SetState } from "../types";
-import { HYDRATED_SIGNAL, SET_STATE_OVERRIDE } from "../store/internal.js";
+import type {
+  GetState,
+  PersistenceOptions,
+  PersistApi,
+  SetState,
+} from "../types";
+import {
+  HYDRATED_SIGNAL,
+  PERSIST_API,
+  SET_STATE_OVERRIDE,
+} from "../store/internal.js";
 import { Signal } from "../core/signal.js";
+
+function normalizeStoredValue(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+
+  let parsed: unknown = JSON.parse(raw);
+  // Older releases double-encoded the payload. Read them transparently.
+  if (typeof parsed === "string") parsed = JSON.parse(parsed);
+  return parsed;
+}
+
+function envelope(raw: unknown): { state: unknown; version: number } {
+  const parsed = normalizeStoredValue(raw);
+  if (parsed !== null && typeof parsed === "object" && "state" in parsed) {
+    const record = parsed as Record<string, unknown>;
+    return {
+      state: record.state,
+      version: typeof record.version === "number" ? record.version : 0,
+    };
+  }
+  return { state: parsed, version: 0 };
+}
 
 /**
  * Persistence middleware that wraps an initializer to automatically save and load state.
  *
- * This middleware handles:
- * - Asynchronous state hydration from storage
- * - Race condition prevention (updates made during hydration are applied
- *   immediately and replayed on top of the stored state once it has loaded)
- * - Version support for migrations
- * - Error handling with optional callbacks
- * - Hydration completion notification
- *
- * @template T - The shape of the store state.
- * @param initializer - The original initializer function.
- * @param options - Persistence configuration options.
- * @returns A wrapped initializer that maintains the store's type.
- *
- * @example
- * const store = createStore(
- *   persist(
- *     (set, get) => ({ count: 0, increment: () => set({ count: get().count + 1 }) }),
- *     {
- *       name: 'my-store',
- *       storage: createJSONStorage(() => localStorage),
- *       version: 1,
- *       onHydrated: (state) => console.log('Loaded:', state),
- *       onError: (error, operation) => console.error(`${operation} failed:`, error)
- *     }
- *   )
- * );
+ * Supports versioned migration, partial persistence, custom merging, manual
+ * hydration, and a `store.persist` lifecycle API.
  */
 export function persist<T>(
   initializer: (set: SetState<T>, get: GetState<T>) => T,
   options: PersistenceOptions<T>
 ) {
   return (set: SetState<T>, get: GetState<T>): T => {
-    const {
-      name,
-      storage,
-      version = 1,
-      onHydrated,
-      onError,
-    } = options;
+    let currentOptions: PersistenceOptions<T> = {
+      version: 1,
+      ...options,
+    };
 
-    // Track hydration state to prevent race conditions
     let isHydrated = false;
-    // True once stored state has been applied to the store. Only then do the
-    // updates made during hydration need replaying, because loading overwrote them.
     let storedStateApplied = false;
     let pendingUpdates: Array<Partial<T> | ((state: T) => Partial<T>)> = [];
+    let hydrationVersion = 0;
+    let autoHydrationPending = true;
     const hydrated = new Signal(false);
+    const hydrationListeners = new Set<(state: T) => void>();
+    const finishHydrationListeners = new Set<(state: T) => void>();
 
-    /**
-     * Finish hydration: replay updates made while loading (only needed if the
-     * stored state overwrote them) and persist the result.
-     */
-    function flushPendingUpdates(): void {
-      if (pendingUpdates.length === 0) return;
+    function reportError(error: unknown, operation: "load" | "save"): void {
+      const normalized = error instanceof Error ? error : new Error(String(error));
+      if (currentOptions.onError) currentOptions.onError(normalized, operation);
+      else console.error(`[persist:${currentOptions.name}] ${operation} failed:`, normalized);
+    }
+
+    function saveToStorage(state: T): void {
+      const persisted = currentOptions.partialize
+        ? currentOptions.partialize(state)
+        : state;
+      const data = {
+        version: currentOptions.version ?? 1,
+        state: persisted,
+      };
+
+      Promise.resolve()
+        .then(() => currentOptions.storage.setItem(currentOptions.name, JSON.stringify(data)))
+        .catch((error) => reportError(error, "save"));
+    }
+
+    function markHydrated(): void {
+      isHydrated = true;
+      hydrated.value = true;
+    }
+
+    function notifyFinish(state: T): void {
+      currentOptions.onFinishHydration?.(state);
+      for (const listener of finishHydrationListeners) listener(state);
+    }
+
+    function flushPendingUpdates(): boolean {
+      if (pendingUpdates.length === 0) return false;
       const updates = pendingUpdates;
       pendingUpdates = [];
+
       if (storedStateApplied) {
-        for (const update of updates) {
-          set(update);
-        }
+        for (const update of updates) set(update);
       }
       saveToStorage(get());
+      return true;
     }
 
-    /**
-     * Helper to save state to storage with error handling
-     */
-    function saveToStorage(state: T): void {
-      const data = { version, state };
-      // Wrapped in a promise so adapters that throw synchronously (or a failing
-      // JSON.stringify) are reported through onError instead of escaping.
-      new Promise<void>((resolve) =>
-        resolve(storage.setItem(name, JSON.stringify(data)))
-      )
-        .catch((err) => {
-          if (onError) {
-            onError(err instanceof Error ? err : new Error(String(err)), "save");
-          } else {
-            console.error(`[persist:${name}] Failed to save state:`, err);
-          }
-        });
-    }
+    async function hydrate(): Promise<void> {
+      if (!currentOptions.storage) return;
+      const version = ++hydrationVersion;
+      isHydrated = false;
+      storedStateApplied = false;
+      hydrated.value = false;
 
-    // Attempt to load persisted state asynchronously
-    new Promise<unknown>((resolve) => resolve(storage.getItem(name)))
-      .then((storedValue) => {
-        if (storedValue) {
-          try {
-            // storedValue should be a JSON string from the storage adapter
-            if (typeof storedValue !== 'string') {
-              throw new Error(
-                `[persist:${name}] Expected the storage adapter to return a string, got ${typeof storedValue}.`
-              );
-            }
-            const parsed = JSON.parse(storedValue);
+      const stateBeforeHydration = get();
+      currentOptions.onHydrate?.(stateBeforeHydration);
+      for (const listener of hydrationListeners) listener(stateBeforeHydration);
+      const postRehydrate =
+        currentOptions.onRehydrateStorage?.(stateBeforeHydration) || undefined;
 
-            // Handle both old format (direct state) and new format (with version)
-            const loadedVersion = parsed.version ?? 0;
-            const loadedState = parsed.state ?? parsed;
+      let migrated = false;
 
-            // Version mismatch check
-            if (loadedVersion !== version) {
+      try {
+        const raw = await currentOptions.storage.getItem(currentOptions.name);
+        if (version !== hydrationVersion) return;
+
+        if (raw !== null && raw !== undefined) {
+          const stored = envelope(raw);
+          let loadedState = stored.state;
+          const currentVersion = currentOptions.version ?? 1;
+
+          if (stored.version !== currentVersion) {
+            if (currentOptions.migrate) {
+              loadedState = await currentOptions.migrate(loadedState, stored.version);
+              migrated = true;
+            } else {
               console.warn(
-                `[persist:${name}] Version mismatch: stored=${loadedVersion}, current=${version}. Using default state.`
+                `[persist:${currentOptions.name}] Version mismatch: stored=${stored.version}, current=${currentVersion}. Using default state.`
               );
-              // Don't load old version data - use default state
-            } else {
-              // Apply the loaded state
-              storedStateApplied = true;
-              set(loadedState);
+              loadedState = undefined;
             }
-          } catch (e) {
-            const error = e instanceof Error ? e : new Error(String(e));
-            if (onError) {
-              onError(error, "load");
-            } else {
-              console.error(`[persist:${name}] Failed to parse stored state:`, error);
-            }
+          }
+          if (version !== hydrationVersion) return;
+
+          if (loadedState !== undefined) {
+            storedStateApplied = true;
+            const currentState = get();
+            const merged = currentOptions.merge
+              ? currentOptions.merge(loadedState, currentState)
+              : {
+                  ...currentState,
+                  ...(loadedState as object),
+                };
+            set(merged as T);
           }
         }
 
-        // Mark as hydrated and notify
-        isHydrated = true;
-        const currentState = get();
-        onHydrated?.(currentState);
-
-        // Replay/persist any updates that occurred during hydration
+        markHydrated();
+        const state = get();
+        currentOptions.onHydrated?.(state);
         flushPendingUpdates();
-        hydrated.value = true;
-      })
-      .catch((err) => {
-        // Even on error, mark as hydrated to allow the app to continue
-        isHydrated = true;
-        const error = err instanceof Error ? err : new Error(String(err));
-        if (onError) {
-          onError(error, "load");
-        } else {
-          console.error(`[persist:${name}] Failed to load state:`, error);
-        }
-
-        // Persist pending updates even on load error
+        if (migrated) saveToStorage(get());
+        postRehydrate?.(get(), undefined);
+        notifyFinish(get());
+      } catch (error) {
+        if (version !== hydrationVersion) return;
+        markHydrated();
+        reportError(error, "load");
         flushPendingUpdates();
-        hydrated.value = true;
-      });
+        postRehydrate?.(undefined, error);
+        notifyFinish(get());
+      }
+    }
 
-    /**
-     * Wrapped set function that persists every state update.
-     *
-     * Updates are always applied immediately, so get() and the UI never lag
-     * behind (and read-modify-write updates see each other). During hydration
-     * they are also remembered, so they can be replayed on top of the stored
-     * state and saved once it has loaded.
-     */
     const persistentSet: SetState<T> = (partial) => {
       set(partial);
       if (!isHydrated) {
@@ -167,11 +175,35 @@ export function persist<T>(
       }
     };
 
-    // Initialize the store with the persistent set function
     const state = initializer(persistentSet, get);
 
-    // Let createStore expose the persistent setter as `store.setState`, so
-    // external setState() calls are persisted too.
+    const persistApi: PersistApi<T> = {
+      rehydrate: () => {
+        autoHydrationPending = false;
+        return hydrate();
+      },
+      hasHydrated: () => isHydrated,
+      clearStorage: () => {
+        ++hydrationVersion;
+        const removeItem = currentOptions.storage.removeItem;
+        if (removeItem) {
+          return Promise.resolve(removeItem.call(currentOptions.storage, currentOptions.name));
+        }
+        return Promise.resolve(
+          currentOptions.storage.setItem(currentOptions.name, "")
+        );
+      },
+      onHydrate: (listener) => {
+        hydrationListeners.add(listener);
+        return () => hydrationListeners.delete(listener);
+      },
+      onFinishHydration: (listener) => {
+        finishHydrationListeners.add(listener);
+        return () => finishHydrationListeners.delete(listener);
+      },
+      getOptions: () => currentOptions,
+    };
+
     if (state !== null && typeof state === "object") {
       Object.defineProperty(state, SET_STATE_OVERRIDE, {
         value: persistentSet,
@@ -181,7 +213,20 @@ export function persist<T>(
         value: hydrated,
         enumerable: false,
       });
+      Object.defineProperty(state, PERSIST_API, {
+        value: persistApi,
+        enumerable: false,
+      });
     }
+
+    if (!currentOptions.skipHydration) {
+      Promise.resolve().then(() => {
+        if (!autoHydrationPending) return;
+        autoHydrationPending = false;
+        void hydrate();
+      });
+    }
+
     return state;
   };
 }

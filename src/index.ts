@@ -21,6 +21,7 @@ export { useState } from "./hooks/useState";
 
 // Exporting utility functions
 export { deepEqual } from "./utils/equality";
+export { shallow } from "./utils/shallow";
 
 // Export types
 export type { Store } from "./types";

@@ -164,6 +164,7 @@ import {
   bindAttr,
   on,
   deepEqual,
+  shallow,
 } from "super-tiny-signal";
 ```
 

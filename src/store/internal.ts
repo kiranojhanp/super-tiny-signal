@@ -21,3 +21,13 @@ export const SET_STATE_OVERRIDE: unique symbol = Symbol.for(
 export const HYDRATED_SIGNAL: unique symbol = Symbol.for(
   "super-tiny-signal.hydratedSignal"
 );
+
+/**
+ * Middleware attaches its public persistence API under this key. createStore
+ * exposes it as `store.persist`.
+ *
+ * Not part of the public API.
+ */
+export const PERSIST_API: unique symbol = Symbol.for(
+  "super-tiny-signal.persistApi"
+);

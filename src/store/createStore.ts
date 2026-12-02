@@ -1,9 +1,15 @@
 import { effect, scheduleEffect } from "../core/effect.js";
 import { Signal, isSignal } from "../core/signal.js";
 import { deepEqual } from "../utils/equality.js";
-import { HYDRATED_SIGNAL, SET_STATE_OVERRIDE } from "./internal.js";
+import { HYDRATED_SIGNAL, PERSIST_API, SET_STATE_OVERRIDE } from "./internal.js";
 
-import type { CreateStoreConfig, SetState, Store } from "../types/index.js";
+import type {
+  CreateStoreConfig,
+  PersistApi,
+  SetState,
+  Store,
+  StoreSubscribe,
+} from "../types/index.js";
 export function createStore<T extends Record<string, unknown>>(
   initializer: (set: SetState<T>, get: () => T) => T,
   config: CreateStoreConfig<T> = {}
@@ -11,7 +17,8 @@ export function createStore<T extends Record<string, unknown>>(
   let store: Store<T>;
 
   // Subscribers that get notified when state changes.
-  const subscribers = new Set<(state: T) => void>();
+  const subscribers = new Set<(state: T, previousState: T) => void>();
+  let previousState: T;
 
   /**
    * Returns a plain state object by unwrapping signals.
@@ -24,7 +31,7 @@ export function createStore<T extends Record<string, unknown>>(
         "Call them from inside actions instead."
       );
     }
-    const EXCLUDED_KEYS = new Set(['getState', 'setState', 'subscribe']);
+    const EXCLUDED_KEYS = new Set(['getState', 'getInitialState', 'setState', 'subscribe']);
     return Object.fromEntries(
       Object.entries(store)
         .filter(([key]) => !EXCLUDED_KEYS.has(key))
@@ -41,7 +48,7 @@ export function createStore<T extends Record<string, unknown>>(
     const currentState = getState();
     subscribers.forEach((listener) => {
       try {
-        listener(currentState);
+        listener(currentState, previousState);
       } catch (error) {
         if (config.onSubscriberError) {
           config.onSubscriberError(error, listener);
@@ -50,6 +57,7 @@ export function createStore<T extends Record<string, unknown>>(
         }
       }
     });
+    previousState = currentState;
   }
 
   function scheduleNotify() {
@@ -165,6 +173,10 @@ export function createStore<T extends Record<string, unknown>>(
       });
     }
   }
+  // Snapshot the initial state before utility methods are attached.
+  const initialSnapshot = getState();
+  previousState = initialSnapshot;
+
   // Augment the store with utility methods.
   // Middleware (e.g. persist) can supply a wrapped setter so that external
   // `store.setState(...)` calls go through it as well.
@@ -174,19 +186,62 @@ export function createStore<T extends Record<string, unknown>>(
   const hydratedSignal = (
     initialState as { [HYDRATED_SIGNAL]?: Store<T>["hydrated"] }
   )[HYDRATED_SIGNAL];
+  const persistApi = (
+    initialState as { [PERSIST_API]?: PersistApi<T> }
+  )[PERSIST_API];
+
+  const rawSubscribe = (listener: (state: T, previousState: T) => void) => {
+    subscribers.add(listener);
+    return () => {
+      subscribers.delete(listener);
+    };
+  };
+
+  const subscribe = ((
+    first: unknown,
+    second?: unknown,
+    options?: {
+      equalityFn?: (a: unknown, b: unknown) => boolean;
+      fireImmediately?: boolean;
+    }
+  ) => {
+    if (typeof second === "function") {
+      const selector = first as (state: T) => unknown;
+      const listener = second as (next: unknown, previous: unknown) => void;
+      const equalityFn = options?.equalityFn ?? Object.is;
+      let currentSlice = selector(getState());
+
+      if (options?.fireImmediately) listener(currentSlice, currentSlice);
+
+      return rawSubscribe((state) => {
+        const nextSlice = selector(state);
+        if (!equalityFn(currentSlice, nextSlice)) {
+          const previousSlice = currentSlice;
+          currentSlice = nextSlice;
+          listener(nextSlice, previousSlice);
+        }
+      });
+    }
+
+    return rawSubscribe(first as (state: T, previousState: T) => void);
+  }) as StoreSubscribe<T>;
 
   Object.assign(store, {
     getState,
+    getInitialState: () => initialSnapshot,
     setState: setStateOverride ?? set,
-    subscribe: (listener: (state: T) => void) => {
-      subscribers.add(listener);
-      return () => subscribers.delete(listener);
-    },
+    subscribe,
   });
 
   if (hydratedSignal !== undefined) {
     Object.defineProperty(store, "hydrated", {
       value: hydratedSignal,
+      enumerable: false,
+    });
+  }
+  if (persistApi !== undefined) {
+    Object.defineProperty(store, "persist", {
+      value: persistApi,
       enumerable: false,
     });
   }

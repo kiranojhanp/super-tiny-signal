@@ -6,7 +6,7 @@ import { createJSONStorage } from "../../src/persist/jsonStorage.js";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const encodeJSONStorage = (state: unknown, version = 1) =>
-  JSON.stringify(JSON.stringify({ version, state }));
+  JSON.stringify({ version, state });
 
 function rawMemory(seed: Record<string, string> = {}) {
   const data: Record<string, string> = { ...seed };
@@ -112,23 +112,18 @@ describe("reliability: persistence corruption and failures", () => {
     }
   });
 
-  test.failing("legacy unversioned payloads are migrated instead of discarded", async () => {
+  test("legacy unversioned payloads can be migrated", async () => {
     const memory = rawMemory({ legacy: JSON.stringify({ n: 7 }) });
-    const warning = console.warn;
-    console.warn = () => {};
-    try {
-      const store = createStore<{ n: number }>(
-        persist(() => ({ n: 0 }), {
-          name: "legacy",
-          storage: memory.adapter,
-          version: 1,
-        })
-      );
-      await tick();
-      expect(store.n.value).toBe(7);
-    } finally {
-      console.warn = warning;
-    }
+    const store = createStore<{ n: number }>(
+      persist(() => ({ n: 0 }), {
+        name: "legacy",
+        storage: memory.adapter,
+        version: 1,
+        migrate: (state) => state as { n: number },
+      })
+    );
+    await tick();
+    expect(store.n.value).toBe(7);
   });
 
   test("synchronous quota errors are reported through onError, not thrown", async () => {
@@ -200,7 +195,7 @@ describe("reliability: persistence corruption and failures", () => {
     expect(errors).toEqual(["load", "save"]);
   });
 
-  test.failing("createJSONStorage keeps persisted payloads single-encoded", async () => {
+  test("createJSONStorage keeps persisted payloads single-encoded", async () => {
     const memory = rawMemory();
     const storage = {
       getItem: (key: string) => memory.data[key] ?? null,
@@ -265,7 +260,7 @@ describe("reliability: writes racing hydration", () => {
 
     await tick();
     expect(store.n.value).toBe(100);
-    expect(JSON.parse(JSON.parse(memory.data.race)).state.n).toBe(100);
+    expect(JSON.parse(memory.data.race).state.n).toBe(100);
   });
 
   test("pre-hydration functional updates replay on top of stored state", async () => {
@@ -285,7 +280,7 @@ describe("reliability: writes racing hydration", () => {
 
     await tick();
     expect(store.n.value).toBe(13);
-    expect(JSON.parse(JSON.parse(memory.data.race2)).state.n).toBe(13);
+    expect(JSON.parse(memory.data.race2).state.n).toBe(13);
   });
 
   test.failing(
@@ -323,7 +318,7 @@ describe("reliability: writes racing hydration", () => {
     await tick();
 
     expect(store.n.value).toBe(5);
-    expect(JSON.parse(JSON.parse(memory.data.external)).state.n).toBe(5);
+    expect(JSON.parse(memory.data.external).state.n).toBe(5);
   });
 
   test("10k writes before hydration do not corrupt the final value", async () => {
@@ -343,7 +338,7 @@ describe("reliability: writes racing hydration", () => {
     const totalMs = performance.now() - start;
 
     expect(store.n.value).toBe(10_000);
-    expect(JSON.parse(JSON.parse(memory.data.storm)).state.n).toBe(10_000);
+    expect(JSON.parse(memory.data.storm).state.n).toBe(10_000);
     console.log(
       `[perf][persist] 10k pre-hydration writes queue=${writeMs.toFixed(1)}ms total=${totalMs.toFixed(1)}ms`
     );
@@ -368,7 +363,7 @@ describe("reliability: multiple stores sharing one key", () => {
 
     expect(a.n.value).toBe(1);
     expect(b.n.value).toBe(2);
-    expect(JSON.parse(JSON.parse(memory.data.shared)).state.n).toBe(2);
+    expect(JSON.parse(memory.data.shared).state.n).toBe(2);
   });
 
   test("both stores hydrate the same payload and later writes remain valid JSON", async () => {
@@ -389,8 +384,8 @@ describe("reliability: multiple stores sharing one key", () => {
     b.setState({ n: 7 });
     await tick();
 
-    expect(JSON.parse(JSON.parse(memory.data.shared2)).state.n).toBe(7);
-    expect(() => JSON.parse(JSON.parse(memory.data.shared2))).not.toThrow();
+    expect(JSON.parse(memory.data.shared2).state.n).toBe(7);
+    expect(() => JSON.parse(memory.data.shared2)).not.toThrow();
   });
 
   test("simultaneous hydration and writes from two stores do not throw", async () => {
@@ -411,7 +406,7 @@ describe("reliability: multiple stores sharing one key", () => {
     a.inc();
 
     await tick();
-    expect(() => JSON.parse(JSON.parse(memory.data.shared3))).not.toThrow();
+    expect(() => JSON.parse(memory.data.shared3)).not.toThrow();
     expect(typeof a.n.value).toBe("number");
     expect(typeof b.n.value).toBe("number");
   });

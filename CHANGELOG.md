@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Persist options: `migrate`, `merge`, `partialize`, `skipHydration`, `onRehydrateStorage`, `onHydrate`, and `onFinishHydration`.
+- Persist API: `store.persist.rehydrate()`, `hasHydrated()`, `clearStorage()`, `onHydrate()`, `onFinishHydration()`, and `getOptions()`.
+- Store `getInitialState()` and selector subscriptions with `equalityFn`/`fireImmediately`.
+- Subscriber callbacks now receive `(state, previousState)`.
+- `shallow` equality utility and React `useShallow` selector.
+- Storage adapters support `removeItem`; persistence stores one JSON layer and reads legacy double-encoded data.
+
 ## [0.1.1] - 2026-12-02
 
 ### Security

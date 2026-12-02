@@ -339,6 +339,7 @@ describe("react adapter: async hydration", () => {
     expect(screen.getByTestId("v").textContent).toBe("loading:0");
 
     await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
       resolve();
       await new Promise((r) => setTimeout(r, 0));
     });
@@ -362,6 +363,7 @@ describe("react adapter: async hydration", () => {
     expect(screen.getByTestId("fallback").textContent).toBe("loading");
 
     await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
       resolve();
       await new Promise((r) => setTimeout(r, 0));
     });

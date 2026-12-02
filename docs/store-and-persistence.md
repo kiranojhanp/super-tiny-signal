@@ -11,8 +11,9 @@ At creation time:
 3. Function fields are kept as store methods/actions.
 4. The returned store is frozen and extended with helpers:
    - `getState()`
+   - `getInitialState()`
    - `setState(...)`
-   - `subscribe(listener)`
+   - `subscribe(listener)` / `subscribe(selector, listener, options?)`
 
 ```mermaid
 flowchart TD
@@ -38,6 +39,20 @@ For each changed key:
 
 Core effects flush synchronously; store subscriber notifications are coalesced in a microtask.
 
+### Subscriptions
+
+```ts
+store.subscribe((state, previousState) => {
+  console.log(previousState.count, "->", state.count);
+});
+
+const unsubscribe = store.subscribe(
+  (state) => state.count,
+  (count, previousCount) => console.log(count, previousCount),
+  { equalityFn: Object.is, fireImmediately: true }
+);
+```
+
 ## persistence flow
 
 `persist(initializer, { name, storage })` wraps a store initializer.
@@ -50,7 +65,8 @@ On startup:
 On each persisted set:
 
 - It performs the original `set(...)`.
-- Then saves `JSON.stringify(get())` using `storage.setItem(name, ...)`.
+- It applies `partialize` if configured.
+- It saves one JSON payload: `{ version, state }`.
 
 ```mermaid
 sequenceDiagram
@@ -70,6 +86,28 @@ sequenceDiagram
   Store->>SA: setItem(name, JSON.stringify(getState()))
 ```
 
+## Persist options
+
+| Option | Purpose |
+|---|---|
+| `version` | Persisted schema version. Defaults to `1`. |
+| `partialize(state)` | Persist only selected fields. |
+| `merge(persisted, current)` | Custom hydration merge. Defaults to shallow merge. |
+| `migrate(state, version)` | Convert old versions; may be async. |
+| `skipHydration` | Skip startup hydration; call `store.persist.rehydrate()` manually. |
+| `onRehydrateStorage(state)` | Return a callback to run after hydration succeeds or fails. |
+| `onHydrate` / `onFinishHydration` | Convenience lifecycle callbacks. |
+| `onHydrated` / `onError` | Existing completion/error callbacks. |
+
+### Persist API
+
+```ts
+await store.persist?.rehydrate();
+store.persist?.hasHydrated();
+await store.persist?.clearStorage();
+const stop = store.persist?.onFinishHydration((state) => {});
+```
+
 ## adapter options
 
 - `createJSONStorage(() => localStorage)` for browser local storage.
@@ -81,12 +119,15 @@ Both implement a common async adapter interface:
 interface StorageAdapter {
   getItem(key: string): Promise<any | null>;
   setItem(key: string, value: any): Promise<void>;
+  removeItem?(key: string): Promise<void>;
 }
 ```
 
+`persist` owns serialization: adapters receive one JSON string, so values are not double-encoded. Legacy double-encoded payloads are still readable.
+
 ## gotchas
 
-- Hydration is async. If your UI depends on persisted state, handle the initial pre-hydration render.
+- Hydration is async. Use `store.hydrated`, `store.persist.hasHydrated()`, or `useStoreHydration()` to handle the initial render.
 - Unknown keys passed to `setState` are ignored with a warning.
 - If a subscriber throws, `onSubscriberError` can centralize handling.
 - Read store fields with `store.field.value` (or destructure with `const [read] = store.field`).

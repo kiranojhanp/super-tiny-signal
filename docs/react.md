@@ -16,6 +16,7 @@ import {
   useStoreValue,
   useSetState,
   useStoreState,
+  useShallow,
   useStoreSelector,
   useStoreHydration,
   useStoreCallback,
@@ -79,6 +80,7 @@ function Counter() {
 | `useSetState(store?)` | Stable `setState`. |
 | `useStoreState(store?)` | `[state, setState]`. |
 | `useStoreSelector(selector, store?, equals?)` | Subscribe to a slice; skips unrelated renders. |
+| `useShallow(selector)` | Memoize object/array selector results with shallow equality. |
 | `useStoreCallback(callback, store?)` | Stable imperative `get`/`set` callback. |
 | `useStoreHydration(store?)` | Boolean hydration status. |
 | `useHydrateStore(state, store?, options?)` | Seed a store once (SSR-friendly). |

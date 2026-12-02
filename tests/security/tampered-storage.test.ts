@@ -169,7 +169,7 @@ describe("security: tampered storage payloads", () => {
     }
   );
 
-  test("a non-string adapter value reports an error and still hydrates", async () => {
+  test("an object-valued adapter hydrates and marks completion", async () => {
     const { adapter } = storageWith({ version: 1, state: { n: 7 } });
     const errors: string[] = [];
     const store = createStore<{ n: number; inc: () => void }>(
@@ -184,8 +184,8 @@ describe("security: tampered storage payloads", () => {
     );
     await tick();
 
-    expect(errors).toEqual(["load"]);
-    expect(store.n.value).toBe(0);
+    expect(errors).toEqual([]);
+    expect(store.n.value).toBe(7);
     expect(store.hydrated?.value).toBe(true);
   });
 });

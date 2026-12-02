@@ -18,26 +18,17 @@ function fakeStorage(seed: Record<string, string> = {}) {
   return { data, storage };
 }
 
-/** createJSONStorage JSON-encodes what persist already stringified, so seeds are double-encoded. */
 const encode = (state: unknown, version = 1) =>
-  JSON.stringify(JSON.stringify({ version, state }));
-const decode = (raw: string) => JSON.parse(JSON.parse(raw));
+  JSON.stringify({ version, state });
+const decode = (raw: string) => JSON.parse(raw);
 
 type S = { n: number; inc: () => void };
 
 describe("createJSONStorage error handling", () => {
-  test("corrupt stored JSON rejects instead of throwing synchronously", async () => {
+  test("passes serialized strings through without parsing", async () => {
     const { storage } = fakeStorage({ k: "{not json" });
     const adapter = createJSONStorage(() => storage);
-    let thrown: unknown;
-    let promise: Promise<unknown> | undefined;
-    try {
-      promise = adapter.getItem("k");
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeUndefined();
-    await expect(promise).rejects.toBeInstanceOf(SyntaxError);
+    await expect(adapter.getItem("k")).resolves.toBe("{not json");
   });
 
   test("failing setItem rejects instead of throwing synchronously", async () => {
