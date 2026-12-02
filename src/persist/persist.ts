@@ -20,16 +20,17 @@ function normalizeStoredValue(raw: unknown): unknown {
   return parsed;
 }
 
-function envelope(raw: unknown): { state: unknown; version: number } {
+function envelope(raw: unknown): { state: unknown; version?: number } {
   const parsed = normalizeStoredValue(raw);
   if (parsed !== null && typeof parsed === "object" && "state" in parsed) {
     const record = parsed as Record<string, unknown>;
     return {
       state: record.state,
-      version: typeof record.version === "number" ? record.version : 0,
+      version: typeof record.version === "number" ? record.version : undefined,
     };
   }
-  return { state: parsed, version: 0 };
+  // Legacy payloads were stored as raw state with no version wrapper.
+  return { state: parsed };
 }
 
 /**
@@ -123,9 +124,15 @@ export function persist<T>(
           let loadedState = stored.state;
           const currentVersion = currentOptions.version ?? 1;
 
-          if (stored.version !== currentVersion) {
+          if (
+            stored.version !== undefined &&
+            stored.version !== currentVersion
+          ) {
             if (currentOptions.migrate) {
-              loadedState = await currentOptions.migrate(loadedState, stored.version);
+              loadedState = await currentOptions.migrate(
+                loadedState,
+                stored.version
+              );
               migrated = true;
             } else {
               console.warn(

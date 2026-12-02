@@ -46,6 +46,18 @@ export function shallow<T>(a: T, b: T): boolean {
   }
   if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
 
+  const tag = Object.prototype.toString.call(a);
+  if (tag !== Object.prototype.toString.call(b)) return false;
+  if (tag === "[object Date]") {
+    return Object.is(
+      (a as unknown as Date).getTime(),
+      (b as unknown as Date).getTime()
+    );
+  }
+  if (tag === "[object RegExp]") {
+    return String(a) === String(b);
+  }
+
   if (isIterable(a) && isIterable(b)) {
     if (hasEntries(a) && hasEntries(b)) return compareEntries(a, b);
     return compareIterables(a, b);

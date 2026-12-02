@@ -33,6 +33,44 @@ describe("shallow equality", () => {
     expect(shallow(new Set([1]), new Set([2]))).toBe(false);
   });
 
+  test("Dates and RegExps compare by value", () => {
+    expect(shallow(new Date(1), new Date(1))).toBe(true);
+    expect(shallow(new Date(1), new Date(2))).toBe(false);
+    expect(shallow(/a/g, /a/g)).toBe(true);
+    expect(shallow(/a/g, /a/i)).toBe(false);
+  });
+
+  test("functions compare by identity", () => {
+    const first = () => 1;
+    const second = () => 1;
+    expect(shallow(first, first)).toBe(true);
+    expect(shallow(first, second)).toBe(false);
+  });
+
+  test("URLSearchParams and generators compare entries/values", () => {
+    expect(
+      shallow(
+        new URLSearchParams({ a: "1", b: "2" }),
+        new URLSearchParams({ b: "2", a: "1" })
+      )
+    ).toBe(true);
+    expect(
+      shallow(new URLSearchParams({ a: "1" }), new URLSearchParams({ a: "2" }))
+    ).toBe(false);
+
+    function* values(this: void) {
+      yield 1;
+      yield 2;
+    }
+    expect(shallow(values(), values())).toBe(true);
+  });
+
+  test("different data structures are not shallow-equal", () => {
+    expect(shallow({ 0: "a" }, ["a"])).toBe(false);
+    expect(shallow(["a"], new Set(["a"]))).toBe(false);
+    expect(shallow(new Set(["a"]), new Map([["a", "a"]]))).toBe(false);
+  });
+
   test("different prototypes are not shallow-equal", () => {
     class A {
       x = 1;

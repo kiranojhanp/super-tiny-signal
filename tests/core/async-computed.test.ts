@@ -93,6 +93,32 @@ describe("asyncComputed", () => {
     expect(asyncValue.pending.value).toBe(false);
   });
 
+  test("ignores a stale result after a dependency rerun", async () => {
+    const source = signal(0);
+    const resolvers: Array<(value: string) => void> = [];
+    const asyncValue = asyncComputed(() => {
+      const run = source.value;
+      return new Promise<string>((resolve) => {
+        resolvers.push((value) => resolve(`${run}:${value}`));
+      });
+    });
+
+    expect(asyncValue.pending.value).toBe(true);
+    resolvers[0]!("first");
+    await tick();
+    expect(asyncValue.value).toBe("0:first");
+
+    source.value = 1;
+    await tick();
+    resolvers[1]!("second");
+    await tick();
+    expect(asyncValue.value).toBe("1:second");
+
+    resolvers[0]!("late");
+    await tick();
+    expect(asyncValue.value).toBe("1:second");
+  });
+
   test("reports a synchronous throw as a failure", () => {
     const asyncValue = asyncComputed(() => {
       throw new Error("sync boom");

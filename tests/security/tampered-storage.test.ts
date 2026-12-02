@@ -143,7 +143,7 @@ describe("security: tampered storage payloads", () => {
     }
   });
 
-  test("a wrong version type is treated as a mismatch", async () => {
+  test("a non-numeric version is treated as an unversioned payload", async () => {
     const warning = console.warn;
     console.warn = () => {};
     try {
@@ -151,7 +151,7 @@ describe("security: tampered storage payloads", () => {
         JSON.stringify({ version: "1", state: { n: 5 } })
       );
       await tick();
-      expect(store.n.value).toBe(0);
+      expect(store.n.value).toBe(5);
     } finally {
       console.warn = warning;
     }

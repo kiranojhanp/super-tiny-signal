@@ -353,3 +353,30 @@ describe("react hooks edge cases: shallow selectors", () => {
     expect(renders).toBeGreaterThan(initial);
   });
 });
+
+describe("react hooks edge cases: selector store switching", () => {
+  test("changing the store prop resubscribes the selector", async () => {
+    const first = createStore(() => ({ value: 1 }));
+    const second = createStore(() => ({ value: 2 }));
+
+    function View({ store }: { store: typeof first }) {
+      const value = useStoreSelector(
+        (state: { value: number }) => state.value,
+        store
+      );
+      return <span data-testid="v">{value}</span>;
+    }
+
+    const view = render(<View store={first} />);
+    expect(view.getByTestId("v").textContent).toBe("1");
+
+    view.rerender(<View store={second} />);
+    expect(view.getByTestId("v").textContent).toBe("2");
+
+    await act(async () => {
+      first.setState({ value: 100 });
+      await flushEffects();
+    });
+    expect(view.getByTestId("v").textContent).toBe("2");
+  });
+});

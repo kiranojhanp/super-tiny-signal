@@ -9,17 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Persist options: `migrate`, `merge`, `partialize`, `skipHydration`, `onRehydrateStorage`, `onHydrate`, and `onFinishHydration`.
-- Persist API: `store.persist.rehydrate()`, `hasHydrated()`, `clearStorage()`, `onHydrate()`, `onFinishHydration()`, and `getOptions()`.
-- Store `getInitialState()` and selector subscriptions with `equalityFn`/`fireImmediately`.
-- Subscriber callbacks now receive `(state, previousState)`.
-- `shallow` equality utility and React `useShallow` selector.
-- Storage adapters support `removeItem`; persistence stores one JSON layer and reads legacy double-encoded data.
-
-## [Unreleased]
-
-### Added
-
 - Persist options: `migrate`, `merge`, `partialize`, `skipHydration`, `validate`, `onRehydrateStorage`, `onHydrate`, and `onFinishHydration`.
 - Persist API: `store.persist.rehydrate()`, `hasHydrated()`, `clearStorage()`, `onHydrate()`, `onFinishHydration()`, and `getOptions()`.
 - Store `getInitialState()` and selector subscriptions with `equalityFn`/`fireImmediately`.
@@ -31,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `shallow` compares Date and RegExp values structurally instead of by reference.
+- Persisted payloads without a numeric version load as legacy state instead of being treated as a version mismatch.
 - `bindText` survives values whose `toString()` throws.
 - Deep computed chains fail with a clear depth error instead of a stack overflow.
 - Pre-hydration absolute object updates and direct-signal ABA batches are documented, tested semantics instead of tracked defects.
@@ -38,8 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - `createModel()` is not part of the supported core surface; model composition should use stores or nested signals.
-
-## [Unreleased]
 
 ### Packaging / release
 

@@ -93,3 +93,51 @@ describe("store extended API", () => {
     ]);
   });
 });
+
+describe("store subscriptions: edge cases", () => {
+  test("same values do not notify", async () => {
+    const store = createStore(() => ({ a: 1, b: 2 }));
+    let calls = 0;
+    store.subscribe(() => calls++);
+
+    store.setState({ a: 1, b: 2 });
+    await settle();
+    expect(calls).toBe(0);
+  });
+
+  test("multiple subscribers each receive current and previous state", async () => {
+    const store = createStore(() => ({ value: 0 }));
+    const events: string[] = [];
+
+    store.subscribe((state, previous) => {
+      events.push(`a:${previous.value}->${state.value}`);
+    });
+    const unsub = store.subscribe((state, previous) => {
+      events.push(`b:${previous.value}->${state.value}`);
+    });
+
+    store.setState({ value: 1 });
+    await settle();
+    unsub();
+    store.setState({ value: 2 });
+    await settle();
+
+    expect(events).toEqual(["a:0->1", "b:0->1", "a:1->2"]);
+  });
+
+  test("selector equality can suppress every notification", async () => {
+    const store = createStore(() => ({ value: 1 }));
+    let calls = 0;
+
+    store.subscribe(
+      (state) => state.value,
+      () => calls++,
+      { equalityFn: () => true }
+    );
+
+    store.setState({ value: 2 });
+    store.setState({ value: 3 });
+    await settle();
+    expect(calls).toBe(0);
+  });
+});
