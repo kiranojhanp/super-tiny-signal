@@ -1,5 +1,5 @@
 {
-  "module": "dist/index.js",
+  "module": "./dist/index.js",
   "name": "super-tiny-signal",
   "version": "0.1.1",
   "description": "A lightweight reactive library with hook-inspired APIs for plain HTML.",
@@ -13,13 +13,16 @@
     "dist",
     "docs",
     "benchmarks/README.md",
-    "tests/README.md"
+    "tests/README.md",
+    "LICENSE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
   ],
   "license": "MIT",
   "author": "Kiran Ojha <kiranojha1226@gmail.com>",
   "type": "module",
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/postbuild.mjs",
     "test": "bun test",
     "test:watch": "bun test --watch",
     "test:reliability": "bun test tests/reliability",
@@ -28,10 +31,20 @@
     "test:react": "bun test tests/react",
     "bench": "bun run benchmarks/native.bench.ts",
     "bench:api": "bun run benchmarks/core.bench.ts",
-    "release": "npx bumpp --commit --push --tag"
+    "release": "npx bumpp --commit --push --tag",
+    "test:types": "tsc -p tsconfig.json --noEmit",
+    "test:build": "publint --strict",
+    "test:dist": "node scripts/verify-dist.mjs",
+    "prepublishOnly": "bun test && bun run build && bun run test:build && bun run test:dist"
   },
   "keywords": [
-    "super-tiny-signal"
+    "signals",
+    "reactive",
+    "state-management",
+    "store",
+    "react",
+    "typescript",
+    "persistence"
   ],
   "devDependencies": {
     "@preact/signals-core": "1.14.5",
@@ -41,24 +54,36 @@
     "@types/react-dom": "^19.3.0",
     "fast-check": "^4.11.0",
     "happy-dom": "^21.0.4",
+    "publint": "^0.3.15",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "reflex-quant": "1.3.2",
     "tsup": "^8.3.6",
     "typescript": "^5.7.3"
   },
-  "types": "dist/index.d.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./react": {
-      "types": "./dist/react/index.d.ts",
-      "import": "./dist/react/index.js",
-      "default": "./dist/react/index.js"
-    }
+      "import": {
+        "types": "./dist/react/index.d.ts",
+        "default": "./dist/react/index.js"
+      },
+      "require": {
+        "types": "./dist/react/index.d.cts",
+        "default": "./dist/react/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
   },
   "peerDependencies": {
     "react": ">=18"
@@ -71,5 +96,11 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
-  }
+  },
+  "main": "./dist/index.cjs",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "packageManager": "bun@1.2.19"
 }

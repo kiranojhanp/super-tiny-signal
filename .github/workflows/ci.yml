@@ -32,8 +32,17 @@ jobs:
       - name: Test
         run: bun test
 
+      - name: Typecheck
+        run: bun run test:types
+
       - name: Build
         run: bun run build
+
+      - name: Package lint
+        run: bun run test:build
+
+      - name: Verify dist entry points
+        run: bun run test:dist
 
       - name: Verify package contents
         run: npm pack --dry-run

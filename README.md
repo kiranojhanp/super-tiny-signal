@@ -5,9 +5,9 @@ Tiny, fast, framework-agnostic reactive state for TypeScript.
 - Signals, computed values, async computed values, effects, batching, and stores.
 - Optional React adapter via `super-tiny-signal/react`.
 - Persistence helpers for localStorage and IndexedDB.
-- No framework required; works with plain HTML and any renderer.
+- No framework required; ESM and CommonJS builds work with plain HTML and any renderer.
 
-[![npm version](https://img.shields.io/npm/v/super-tiny-signal.svg)](https://www.npmjs.com/package/super-tiny-signal) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/license/mit)
+[![npm version](https://img.shields.io/npm/v/super-tiny-signal.svg)](https://www.npmjs.com/package/super-tiny-signal) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ## Installation
 

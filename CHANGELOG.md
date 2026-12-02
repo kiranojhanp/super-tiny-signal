@@ -39,6 +39,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `createModel()` is not part of the supported core surface; model composition should use stores or nested signals.
 
+## [Unreleased]
+
+### Packaging / release
+
+- Dual ESM + CJS builds for the root and `./react` entry points.
+- Per-condition TypeScript declarations (`.d.ts` / `.d.cts`).
+- `publint --strict`, dist entry-point import checks, and typecheck in CI.
+- `sideEffects: false`, Node engine metadata, expanded package exports, and a root `LICENSE`.
+- React `"use client"` boundary preserved in built output.
+- Added `SECURITY.md` and `CONTRIBUTING.md`.
+
 ## [0.1.1] - 2026-12-02
 
 ### Security
