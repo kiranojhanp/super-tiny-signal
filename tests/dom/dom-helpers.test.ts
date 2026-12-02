@@ -5,6 +5,7 @@ import { flushEffects } from "../../src/core/effect.js";
 import { bindText } from "../../src/dom/bindText.js";
 import { bindAttr } from "../../src/dom/bindAttr.js";
 import { on } from "../../src/dom/on.js";
+import { resetNodeCleanupForTests } from "../../src/dom/scopeCleanup.js";
 
 type FakeNodeList = {
   length: number;
@@ -38,6 +39,8 @@ function withMockedMutationObserver(run: (trigger: (removed: Node[]) => void) =>
   const originalObserver = globalThis.MutationObserver;
   const originalDocument = globalThis.document;
 
+  resetNodeCleanupForTests();
+
   let callback: MutationCallback = () => {};
 
   class MockMutationObserver {
@@ -63,6 +66,8 @@ function withMockedMutationObserver(run: (trigger: (removed: Node[]) => void) =>
       callback([createMutationRecord(removed)], {} as MutationObserver);
     });
   } finally {
+    resetNodeCleanupForTests();
+
     if (originalObserver) {
       (globalThis as unknown as { MutationObserver: typeof MutationObserver }).MutationObserver =
         originalObserver;

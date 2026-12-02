@@ -1,6 +1,6 @@
 import type { Dispose } from "../types/index.js";
 
-const cleanupByNode = new WeakMap<Node, Set<Dispose>>();
+let cleanupByNode = new WeakMap<Node, Set<Dispose>>();
 
 let observer: MutationObserver | null = null;
 
@@ -53,6 +53,13 @@ function ensureObserver(): void {
     childList: true,
     subtree: true,
   });
+}
+
+/** @internal Reset module state so DOM tests can install a fresh observer. */
+export function resetNodeCleanupForTests(): void {
+  observer?.disconnect();
+  observer = null;
+  cleanupByNode = new WeakMap();
 }
 
 export function registerNodeCleanup(node: Node, dispose: Dispose): Dispose {
