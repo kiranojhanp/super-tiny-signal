@@ -44,6 +44,10 @@ features, correctness fixes, dual-format packaging, and current documentation.
 - Updated the README, getting-started guide, React guide, reactivity internals,
   persistence guide, migration guide, benchmark notes, and test-suite guide to
   match the current API and package formats.
+- Added an advanced-examples index for async state, persistence, React selectors,
+  Suspense, SSR, DOM bindings, and cross-store composition.
+- Benchmarks now compare Jotai, Zustand, Legend-State, Preact Signals, and
+  super-tiny-signal. Reflex was removed from the benchmark comparison.
 - Added package-contract, persistence-lifecycle, selector, shallow-equality,
   async-computed race, and React store-switching coverage.
 

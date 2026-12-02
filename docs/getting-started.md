@@ -17,7 +17,8 @@ import { useSignalValue } from "super-tiny-signal/react";
 ```
 
 The package supports Node.js 18+, modern browsers, ESM, and CommonJS. It has no
-runtime dependencies.
+runtime dependencies. For complete patterns, see
+[advanced examples](advanced-examples.md).
 
 ## Quick start
 

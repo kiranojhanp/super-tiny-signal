@@ -2,40 +2,33 @@
 
 Tiny, fast, framework-agnostic signals and stores for TypeScript.
 
-- Signals, computed values, async computed values, effects, batching, and actions.
-- Signal-backed stores with selectors, shallow equality, and persistence.
-- Persistence adapters for `localStorage`/`sessionStorage` and IndexedDB.
-- Optional React adapter via `super-tiny-signal/react`.
-- Dual ESM + CommonJS builds, conditional TypeScript declarations, and no runtime dependencies.
+- Signals, computed/async-computed values, effects, batching, and actions.
+- Signal-backed stores with selectors, persistence, and hydration.
+- Optional React adapter with SSR, Suspense, and concurrent-safe hooks.
+- No runtime dependencies; ESM + CommonJS with TypeScript declarations.
 
 [![npm version](https://img.shields.io/npm/v/super-tiny-signal.svg)](https://www.npmjs.com/package/super-tiny-signal)
 [![CI](https://github.com/kiranojhanp/super-tiny-signal/actions/workflows/ci.yml/badge.svg)](https://github.com/kiranojhanp/super-tiny-signal/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Requirements
-
-- Node.js 18+ for tooling and server usage; modern browsers for DOM helpers.
-- React 18+ only if you use `super-tiny-signal/react`.
-
-## Installation
+## Install
 
 ```bash
 npm install super-tiny-signal
 ```
 
-React is an optional peer dependency:
+React 18+ is only needed for `super-tiny-signal/react`:
 
 ```bash
 npm install react react-dom
 ```
 
-The package ships ESM and CommonJS entry points with matching `.d.ts` and
-`.d.cts` declarations. No runtime dependencies are installed.
+Node.js 18+ and modern browsers are supported.
 
 ## Quick start
 
 ```ts
-import { signal, computed, effect, batch } from "super-tiny-signal";
+import { batch, computed, effect, signal } from "super-tiny-signal";
 
 const count = signal(0);
 const doubled = computed(() => count.value * 2);
@@ -54,166 +47,61 @@ batch(() => {
 stop();
 ```
 
-Signals also support tuple destructuring for code that prefers getter/setter
-pairs:
+Tuple-style code also works:
 
 ```ts
-const [count, setCount] = signal(0);
-setCount((previous) => previous + 1);
+const [read, write] = signal(0);
+write((previous) => previous + 1);
+console.log(read());
 ```
 
-## Async computed values
+## Benchmark
 
-`asyncComputed()` tracks synchronous dependencies, keeps the last successful
-value while work is pending, and exposes lifecycle signals.
+Direct API comparison on Bun 1.2.19, macOS arm64. Median of seven samples in
+milliseconds; lower is better.
 
-```ts
-import { asyncComputed, signal } from "super-tiny-signal";
+| Workload | super-tiny | Jotai | Zustand | Legend-State | Preact Signals |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Write + read ×1M | **1.10** | 660.36 | 51.33 | 366.99 | 5.93 |
+| Create/dispose 50k subscriptions | 4.82 | 9.25 | **3.90** | 44.88 | 5.45 |
+| Update + notify ×10k | **0.41** | 8.07 | 0.71 | 11.95 | 0.45 |
+| 1,000 subscribers ×100 updates | 2.58 | 4.45 | **1.34** | 50.63 | 2.80 |
+| Computed chain depth=100 ×2k | **4.85** | 230.65 | — | 456.52 | 7.09 |
+| Computed chain depth=1,000 ×200 | **6.03** | 227.55 | — | 531.44 | 8.70 |
+| Diamond width=100 ×1k | **2.85** | 127.87 | — | 269.67 | 3.90 |
+| Batch 10k writes | **0.11** | — | — | 2.71 | 0.19 |
 
-const userId = signal(1);
-const user = asyncComputed(async () => {
-  const id = userId.value; // read dependencies before awaiting
-  const response = await fetch(`/api/users/${id}`);
-  return response.json();
-});
-
-user.pending.value; // true while loading
-user.settled.value; // true after the first settlement
-user.failed.value;  // true when the latest run failed
-user.error.value;   // latest error, or undefined
-```
-
-Read tracked dependencies before the first `await`. Calls to `dispose()` stop
-tracking and ignore in-flight results.
-
-## Store and persistence
-
-```ts
-import { createStore } from "super-tiny-signal";
-
-type Counter = {
-  count: number;
-  label: string;
-  increment: () => void;
-};
-
-const store = createStore<Counter>((set, get) => ({
-  count: 0,
-  label: "counter",
-  increment: () => set({ count: get().count + 1 }),
-}));
-
-store.subscribe((state, previous) => {
-  console.log(previous.count, "->", state.count);
-});
-
-store.increment();
-store.setState({ count: 10 });
-```
-
-Persist selected state with a version, migration, validation, or custom merge:
-
-```ts
-import { createStore, persist, createJSONStorage } from "super-tiny-signal";
-
-const storage = createJSONStorage(() => localStorage);
-
-const store = createStore(
-  persist(
-    () => ({ count: 0, theme: "light" as "light" | "dark" }),
-    {
-      name: "settings",
-      storage,
-      version: 2,
-      partialize: (state) => ({ theme: state.theme }),
-      migrate: (state, version) => {
-        // Convert a version-1 payload into the current shape.
-        return state;
-      },
-    },
-  ),
-);
-```
-
-Hydration is asynchronous. Use `store.persist?.hasHydrated()` or the React
-`useStoreHydration()` hook before deciding whether to show persisted state.
-
-## React
-
-```tsx
-import { signal } from "super-tiny-signal";
-import { useSignalValue, useSetSignal } from "super-tiny-signal/react";
-
-const count = signal(0);
-
-function Counter() {
-  const value = useSignalValue(count);
-  const setValue = useSetSignal(count);
-
-  return (
-    <button onClick={() => setValue((previous) => previous + 1)}>
-      {value}
-    </button>
-  );
-}
-```
-
-The React entry point uses `useSyncExternalStore`, provides server snapshots,
-and preserves the `"use client"` boundary for Next.js App Router / RSC
-consumers.
-
-## API at a glance
-
-| Area | Exports |
-| --- | --- |
-| Reactivity | `signal`, `Signal`, `computed`, `Computed`, `derived`, `asyncComputed` |
-| Scheduling | `effect`, `batch`, `untracked`, `action` |
-| Stores | `createStore`, `Store` type |
-| Persistence | `persist`, `createJSONStorage`, `createIndexedDBStorage` |
-| Vanilla DOM | `bindText`, `bindAttr`, `on` |
-| Framework-agnostic hooks | `useState`, `useMemo`, `useEffect` |
-| Utilities | `deepEqual`, `shallow` |
-| React (`super-tiny-signal/react`) | `Provider`, signal hooks, store hooks, selectors, hydration, SSR helpers |
-
-`createModel()` is intentionally not part of the core surface. Compose state
-with stores, nested signals, or computed values instead.
-
-## Benchmarks
-
-Latest native hot-loop comparison on Bun 1.2.19. Lower is better; values below
-`1.00x` mean super-tiny-signal is faster.
-
-| Workload | sts/preact | sts/reflex |
-| --- | ---: | ---: |
-| signal write+read ×1M | **0.19x** | 1.00x |
-| 100k effect create+dispose | 1.01x | 2.07x |
-| update+notify 1 effect ×10k | **0.87x** | 1.15x |
-| 1,000 effects ×100 updates | 1.02x | 1.19x |
-| computed chain depth=100 | **0.73x** | 1.08x |
-| computed chain depth=1,000 | **0.72x** | 1.04x |
-| diamond width=100 | **0.75x** | 0.98x |
-| batch 10k writes | **0.58x** | 1.07x |
-
-```bash
-bun run bench
-```
-
-See [benchmark methodology and full results](benchmarks/README.md). Timings
-vary by machine and runtime; benchmark before drawing conclusions about a
-specific deployment.
+Jotai and Zustand are store-level APIs, so computed-chain and batch rows are not
+applicable. See [benchmark methodology and full results](benchmarks/README.md).
 
 ## Documentation
 
-| Document | Contents |
+### Guides
+
+| Guide | Contents |
 | --- | --- |
-| [Getting started](docs/getting-started.md) | Quick start, core API, hooks, stores, modules, development commands |
-| [React integration](docs/react.md) | Signal/store hooks, Provider, selectors, Suspense, hydration, SSR |
-| [Reactivity internals](docs/reactivity.md) | Dependency tracking, versioning, batching, computed behavior, disposal |
-| [Store and persistence](docs/store-and-persistence.md) | `createStore`, subscriptions, `persist`, JSON and IndexedDB adapters |
-| [API and 0.2 migration](docs/migration/0.2.md) | Object/tuple API, sync effects, persistence changes, 0.2 packaging |
-| [Benchmarks](benchmarks/README.md) | Methodology, native results, and API-adapter comparison |
-| [Tests](tests/README.md) | Reliability, security, performance, React, persistence, and package suites |
-| [Architecture overview](docs/README.md) | How the public modules and internal engine fit together |
+| [Getting started](docs/getting-started.md) | Installation, core API, stores, persistence, exports |
+| [Advanced examples](docs/advanced-examples.md) | Request state, durable settings, SSR, Suspense, DOM, selectors |
+| [React integration](docs/react.md) | Hooks, Provider, selectors, hydration, Suspense, SSR |
+| [Reactivity internals](docs/reactivity.md) | Dependency tracking, versions, batching, disposal |
+| [Store and persistence](docs/store-and-persistence.md) | Store lifecycle, subscriptions, adapters, hydration |
+| [API and 0.2 migration](docs/migration/0.2.md) | Object/tuple API, sync effects, persistence changes |
+| [Architecture overview](docs/README.md) | Module map and package formats |
+| [Benchmarks](benchmarks/README.md) | Methodology and complete results |
+| [Tests](tests/README.md) | Reliability, security, performance, React, package tests |
+
+### Advanced example index
+
+| Example | Covers |
+| --- | --- |
+| [Async request state](docs/advanced-examples.md#async-request-state) | `asyncComputed`, pending/error signals, stale results |
+| [Persisted settings](docs/advanced-examples.md#persisted-settings-with-migration) | `persist`, migration, validation, partial state |
+| [Batched actions](docs/advanced-examples.md#batched-actions) | `action`, `batch`, untracked reads |
+| [React object selectors](docs/advanced-examples.md#react-object-selectors) | `useStoreSelector`, `useShallow` |
+| [Suspense-backed hydration](docs/advanced-examples.md#suspense-backed-hydration) | `useStoreValue(..., { suspend: true })` |
+| [SSR store seeding](docs/advanced-examples.md#ssr-store-seeding) | `useHydrateStore`, server snapshots |
+| [Vanilla DOM bindings](docs/advanced-examples.md#vanilla-dom-bindings) | `bindText`, `bindAttr`, `on`, cleanup |
+| [Cross-store derived state](docs/advanced-examples.md#cross-store-derived-state) | Computed values across stores |
 
 ## Development
 
@@ -224,147 +112,34 @@ bun run test:types
 bun run build
 bun run test:build
 bun run test:dist
+bun run bench
 ```
 
 ## Credits & license
 
-This project is MIT licensed. Third-party notices are collected here:
+This project is MIT licensed. API design and behavior were informed by:
 
-- [Reflex](https://github.com/volynetstyle/reflex-quant) — the versioned linked-graph reactive engine in `src/core/reactive` is adapted from reflex-quant.
-- [Preact Signals](https://github.com/preactjs/signals) — async-computed and effect lifecycle patterns.
-- [Jotai](https://github.com/pmndrs/jotai) — provider/store context, hydration, selectors, SSR, and Suspense patterns.
-- [Zustand](https://github.com/pmndrs/zustand) — persistence lifecycle, migration, selector subscriptions, and shallow equality.
-- [Legend-State](https://github.com/LegendApp/legend-state) — IndexedDB connection lifecycle and async value patterns.
-- [TanStack Store](https://github.com/TanStack/store) — dual-format packaging, declaration conditions, package linting, and release checks.
+- [Reflex](https://github.com/volynetstyle/reflex-quant) — versioned linked-graph reactive engine
+- [Preact Signals](https://github.com/preactjs/signals) — async-computed and effect lifecycle patterns
+- [Jotai](https://github.com/pmndrs/jotai) — provider/store context, hydration, selectors, SSR
+- [Zustand](https://github.com/pmndrs/zustand) — persistence lifecycle, selectors, shallow equality
+- [Legend-State](https://github.com/LegendApp/legend-state) — IndexedDB lifecycle and async values
+- [TanStack Store](https://github.com/TanStack/store) — packaging and release checks
 
 <details>
 <summary>Third-party MIT license notices</summary>
 
-### Reflex
+The following copyright notices apply to the MIT-licensed projects listed
+above:
+
+- Reflex: Copyright (c) 2025-present Andrii Volynets
+- Preact Signals: Copyright (c) 2022-present Preact Team
+- Jotai: Copyright (c) 2020 Poimandres
+- Zustand: Copyright (c) 2019 Paul Henschel
+- Legend-State: Copyright (c) 2022 Moo.do LLC
+- TanStack Store: Copyright (c) 2021 Tanner Linsley
 
 MIT License
-
-Copyright (c) 2025-present Andrii Volynets
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-### Preact Signals
-
-The MIT License (MIT)
-
-Copyright (c) 2022-present Preact Team
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-### Jotai
-
-MIT License
-
-Copyright (c) 2020 Poimandres
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-### Zustand
-
-MIT License
-
-Copyright (c) 2019 Paul Henschel
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-### Legend-State
-
-MIT License
-
-Copyright (c) 2022 Moo.do LLC
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-### TanStack Store
-
-MIT License
-
-Copyright (c) 2021 Tanner Linsley
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

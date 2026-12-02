@@ -5,10 +5,11 @@ This folder explains the public API and the internals of Super Tiny Signal.
 If you are new to the project, read in this order:
 
 1. [Getting started](getting-started.md)
-2. [Reactivity internals](reactivity.md)
-3. [Store and persistence](store-and-persistence.md)
-4. [React integration](react.md)
-5. [API and 0.2 migration](migration/0.2.md)
+2. [Advanced examples](advanced-examples.md)
+3. [Reactivity internals](reactivity.md)
+4. [Store and persistence](store-and-persistence.md)
+5. [React integration](react.md)
+6. [API and 0.2 migration](migration/0.2.md)
 
 ## Architecture at a glance
 
@@ -41,6 +42,7 @@ over the same signal runtime.
 
 | Path | Responsibility |
 | --- | --- |
+| `docs/advanced-examples.md` | task-oriented examples for async state, persistence, React, DOM, and composition |
 | `src/core` | signals, computed/async computed, effects, scheduling |
 | `src/core/reactive` | graph edges, version validation, watcher queue, stack safety |
 | `src/store` | store creation, actions, snapshots, subscriptions, selectors |

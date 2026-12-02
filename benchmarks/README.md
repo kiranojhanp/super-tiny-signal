@@ -1,45 +1,74 @@
-# Core benchmarks
+# State-library benchmarks
 
 ```bash
-bun run bench       # native hot-loop comparison (authoritative)
-bun run bench:api   # same workloads through a generic adapter
+bun run bench
 ```
 
-Compares `super-tiny-signal`, `@preact/signals-core@1.14.5`, and
-`reflex-quant@1.3.2` on Bun. Each runtime is called directly in the hot loop;
-results are the median of seven warm samples.
+Compares `super-tiny-signal` with Jotai 3.1.0, Zustand 5.1.0, Legend-State
+3.0.0-next.1, and Preact Signals 1.14.5 on Bun 1.2.19 (macOS arm64).
 
-## Native comparison (Bun 1.2.19)
+Each library is called directly in the hot loop, without adapter dispatch.
+Results are the median of seven warm samples after five warmup runs. Lower is
+better.
 
-Latest run on 2026-12-02:
+## Full results
 
-| benchmark | sts (ms) | preact (ms) | reflex (ms) | sts/preact | sts/reflex |
+| benchmark | super-tiny | Jotai | Zustand | Legend-State | Preact |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| signal write+read x1,000,000 | 1.10 | 5.70 | 1.10 | **0.19x** | 1.00x |
-| create+dispose 100,000 effects | 13.48 | 13.40 | 6.50 | 1.01x | 2.07x |
-| update+notify 1 effect x10,000 | 0.40 | 0.46 | 0.34 | **0.87x** | 1.15x |
-| 1,000 effects x100 updates | 2.54 | 2.48 | 2.13 | 1.02x | 1.19x |
-| computed chain depth=100 x2,000 | 5.02 | 6.90 | 4.67 | **0.73x** | 1.08x |
-| computed chain depth=1,000 x200 | 6.03 | 8.41 | 5.78 | **0.72x** | 1.04x |
-| diamond width=100 x1,000 | 3.05 | 4.04 | 3.10 | **0.75x** | 0.98x |
-| batch 10,000 writes | 0.11 | 0.19 | 0.10 | **0.58x** | 1.07x |
+| write+read x1,000,000 | **1.10** | 660.36 | 51.33 | 366.99 | 5.93 |
+| create+dispose 50,000 subscriptions | 4.82 | 9.25 | **3.90** | 44.88 | 5.45 |
+| update+notify 1 subscriber x10,000 | **0.41** | 8.07 | 0.71 | 11.95 | 0.45 |
+| 1,000 subscribers x100 updates | 2.58 | 4.45 | **1.34** | 50.63 | 2.80 |
+| computed chain depth=100 x2,000 | **4.85** | 230.65 | — | 456.52 | 7.09 |
+| computed chain depth=1,000 x200 | **6.03** | 227.55 | — | 531.44 | 8.70 |
+| diamond width=100 x1,000 | **2.85** | 127.87 | — | 269.67 | 3.90 |
+| batch 10,000 writes | **0.11** | — | — | 2.71 | 0.19 |
 
-`sts/preact < 1` means super-tiny-signal is faster. On this run it is faster on
-the read, update, computed, diamond, and batch workloads, and within ~2% of
-Preact on effect lifecycle workloads. Reflex is faster on effect lifecycle and
-update/notify workloads; super-tiny-signal is at parity on signal write+read and
-faster on computed, diamond, and batch workloads.
+All times are milliseconds. `—` means the library does not provide that
+capability natively:
 
-Timings vary by machine and runtime. Run `bun run bench` before making decisions
-for a specific deployment.
+- Zustand has no built-in computed graph or batch primitive.
+- Jotai has no vanilla `batch` primitive in this version.
 
-## Why the engine changed
+The benchmark does not replace Zustand's computed behavior with a custom
+selector, or Jotai's batch behavior with multiple sets, because that would
+measure this project's adapter code rather than the library.
 
-The old Set-based push graph has been replaced by a versioned, linked dependency
-engine (`src/core/reactive`): intrusive dependency edges, node versions, lazy
-validation, a FIFO watcher ring, and a reusable work stack. The public API stays
-the same shape: `.value`, tuple destructuring, `computed().value`, `effect`,
-`batch`, plus the store/persist/DOM layers.
+## What the workloads do
 
-Effects flush synchronously, like Preact and Reflex. `flushEffects()` is an
-internal scheduler helper, not part of the package's public API.
+| Workload | Measurement |
+| --- | --- |
+| write+read | One value write followed by one read per iteration. |
+| subscriptions | Create the requested subscriptions, then dispose all of them. |
+| update+notify | One subscriber, then repeated writes. |
+| fanout | 1,000 independent subscribers receive 100 writes each. |
+| computed chain | A source feeds 100 or 1,000 computed nodes; the final value is observed. |
+| diamond | One source feeds 100 branches recombined into one computed value. |
+| batch | 10,000 writes inside the library's native batch primitive. |
+
+## Interpretation
+
+- `super-tiny-signal` is fastest in six of the eight workloads, including signal
+  I/O, single-subscriber notification, computed graphs, and batching.
+- Zustand wins subscription creation/disposal and the 1,000-subscriber fanout
+  because its subscriber set is a simple listener collection with no per-node
+  reactive graph.
+- Jotai and Zustand are store-level libraries. Their write/read rows include
+  atom/store lookup and, for Zustand, object replacement; this is the idiomatic
+  cost of their APIs, not a like-for-like signal primitive comparison.
+- Legend-State's observable proxies carry more per-operation overhead in these
+  microbenchmarks, but its API covers a much larger state/sync surface.
+- Preact Signals is the closest signal-core comparison and remains competitive.
+
+Timings vary by machine, Bun version, JIT warmup, and memory pressure. Run
+`bun run bench` on the target environment before drawing deployment-specific
+conclusions.
+
+## Reproducing
+
+```bash
+bun install
+bun run bench
+```
+
+The benchmark file is `benchmarks/native.bench.ts`.

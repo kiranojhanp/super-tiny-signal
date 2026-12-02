@@ -1,7 +1,11 @@
 /**
- * Native core benchmark: super-tiny-signal vs @preact/signals-core vs reflex-quant.
+ * State-library benchmark: super-tiny-signal vs Jotai, Zustand, Legend-State,
+ * and Preact Signals.
  *
- * Each runtime is called directly (no adapter dispatch in the hot loop).
+ * Each library is called directly in the hot loop. Unsupported capabilities
+ * (for example, Zustand has no built-in computed chain) are reported as "—"
+ * rather than replaced with a custom implementation.
+ *
  * Run with: bun run benchmarks/native.bench.ts
  */
 import {
@@ -17,21 +21,28 @@ import {
   batch as preactBatch,
 } from "@preact/signals-core";
 import {
-  signal as reflexSignal,
-  computed as reflexComputed,
-  effect as reflexEffect,
-  batch as reflexBatch,
-  read as reflexRead,
-  set as reflexSet,
-  dispose as reflexDispose,
-} from "reflex-quant";
+  atom as jotaiAtom,
+  createStore as createJotaiStore,
+} from "jotai/vanilla";
+import { createStore as createZustandStore } from "zustand/vanilla";
+import {
+  observable,
+  computed as legendComputed,
+  observe as legendObserve,
+  batch as legendBatch,
+} from "@legendapp/state";
 
-type Row = {
-  benchmark: string;
-  sts: number;
-  preact: number;
-  reflex: number;
-};
+type Lib = "sts" | "jotai" | "zustand" | "legend" | "preact";
+type Runners = Partial<Record<Lib, () => void>>;
+type Row = { benchmark: string; values: Partial<Record<Lib, number>> };
+
+const LIBS: Array<{ key: Lib; label: string }> = [
+  { key: "sts", label: "super-tiny" },
+  { key: "jotai", label: "jotai" },
+  { key: "zustand", label: "zustand" },
+  { key: "legend", label: "legend" },
+  { key: "preact", label: "preact" },
+];
 
 const rows: Row[] = [];
 const SAMPLES = 7;
@@ -48,296 +59,474 @@ function measure(fn: () => void, warmups = 5): number {
   return samples[Math.floor(samples.length / 2)];
 }
 
-function row(name: string, sts: number, preact: number, reflex: number) {
-  rows.push({ benchmark: name, sts, preact, reflex });
+function add(benchmark: string, runners: Runners): void {
+  const values: Partial<Record<Lib, number>> = {};
+  for (const lib of LIBS) {
+    const runner = runners[lib.key];
+    if (runner) values[lib.key] = measure(runner);
+  }
+  rows.push({ benchmark, values });
 }
 
-// ---------------------------------------------------------------- signal IO
+// ------------------------------------------------------- write + read x1M
 {
   const N = 1_000_000;
-  const sts = measure(() => {
-    const sig = stsSignal(0);
-    let sum = 0;
-    for (let i = 0; i < N; i++) {
-      sig.value = i;
-      sum += sig.value;
-    }
-    if (sum !== ((N - 1) * N) / 2) throw new Error("sts sum");
+  const expected = ((N - 1) * N) / 2;
+
+  add(`write+read x${N}`, {
+    sts: () => {
+      const sig = stsSignal(0);
+      let sum = 0;
+      for (let i = 0; i < N; i++) {
+        sig.value = i;
+        sum += sig.value;
+      }
+      if (sum !== expected) throw new Error("sts write+read");
+    },
+    jotai: () => {
+      const store = createJotaiStore();
+      const value = jotaiAtom(0);
+      let sum = 0;
+      for (let i = 0; i < N; i++) {
+        store.set(value, i);
+        sum += store.get(value);
+      }
+      if (sum !== expected) throw new Error("jotai write+read");
+    },
+    zustand: () => {
+      const store = createZustandStore(() => ({ value: 0 }));
+      let sum = 0;
+      for (let i = 0; i < N; i++) {
+        store.setState({ value: i });
+        sum += store.getState().value;
+      }
+      if (sum !== expected) throw new Error("zustand write+read");
+    },
+    legend: () => {
+      const value = observable(0);
+      let sum = 0;
+      for (let i = 0; i < N; i++) {
+        value.set(i);
+        sum += value.get();
+      }
+      if (sum !== expected) throw new Error("legend write+read");
+    },
+    preact: () => {
+      const sig = preactSignal(0);
+      let sum = 0;
+      for (let i = 0; i < N; i++) {
+        sig.value = i;
+        sum += sig.value;
+      }
+      if (sum !== expected) throw new Error("preact write+read");
+    },
   });
-  const preact = measure(() => {
-    const sig = preactSignal(0);
-    let sum = 0;
-    for (let i = 0; i < N; i++) {
-      sig.value = i;
-      sum += sig.value;
-    }
-    if (sum !== ((N - 1) * N) / 2) throw new Error("preact sum");
-  });
-  const reflex = measure(() => {
-    const sig = reflexSignal(0);
-    let sum = 0;
-    for (let i = 0; i < N; i++) {
-      reflexSet(sig, i);
-      sum += reflexRead<number>(sig);
-    }
-    if (sum !== ((N - 1) * N) / 2) throw new Error("reflex sum");
-  });
-  row(`signal write+read x${N}`, sts, preact, reflex);
 }
 
-// ------------------------------------------------------- effect lifecycle
+// ------------------------------------------------ create+dispose 50k subs
 {
-  const N = 100_000;
-  const sts = measure(() => {
-    const sig = stsSignal(0);
-    const handles: Array<() => void> = new Array(N);
-    for (let i = 0; i < N; i++) {
-      handles[i] = stsEffect(() => {
-        sig.value;
-      });
-    }
-    for (const dispose of handles) dispose();
+  const N = 50_000;
+
+  add(`create+dispose ${N.toLocaleString("en-US")} subscriptions`, {
+    sts: () => {
+      const sig = stsSignal(0);
+      const handles: Array<() => void> = new Array(N);
+      for (let i = 0; i < N; i++) {
+        handles[i] = stsEffect(() => void sig.value);
+      }
+      for (const stop of handles) stop();
+    },
+    jotai: () => {
+      const store = createJotaiStore();
+      const value = jotaiAtom(0);
+      const handles: Array<() => void> = new Array(N);
+      for (let i = 0; i < N; i++) {
+        handles[i] = store.sub(value, () => {});
+      }
+      for (const stop of handles) stop();
+    },
+    zustand: () => {
+      const store = createZustandStore(() => ({ value: 0 }));
+      const handles: Array<() => void> = new Array(N);
+      for (let i = 0; i < N; i++) {
+        handles[i] = store.subscribe(() => {});
+      }
+      for (const stop of handles) stop();
+    },
+    legend: () => {
+      const value = observable(0);
+      const handles: Array<() => void> = new Array(N);
+      for (let i = 0; i < N; i++) {
+        handles[i] = legendObserve(() => void value.get());
+      }
+      for (const stop of handles) stop();
+    },
+    preact: () => {
+      const sig = preactSignal(0);
+      const handles: Array<() => void> = new Array(N);
+      for (let i = 0; i < N; i++) {
+        handles[i] = preactEffect(() => void sig.value);
+      }
+      for (const stop of handles) stop();
+    },
   });
-  const preact = measure(() => {
-    const sig = preactSignal(0);
-    const handles: Array<() => void> = new Array(N);
-    for (let i = 0; i < N; i++) {
-      handles[i] = preactEffect(() => {
-        sig.value;
-      });
-    }
-    for (const dispose of handles) dispose();
-  });
-  const reflex = measure(() => {
-    const sig = reflexSignal(0);
-    const handles: unknown[] = new Array(N);
-    for (let i = 0; i < N; i++) {
-      handles[i] = reflexEffect(() => {
-        reflexRead(sig);
-      });
-    }
-    for (const handle of handles) reflexDispose(handle as never);
-  });
-  row(`create+dispose ${N} effects`, sts, preact, reflex);
 }
 
-// ------------------------------------------------ single effect propagation
+// -------------------------------------- update+notify one subscriber x10k
 {
   const N = 10_000;
-  const sts = measure(() => {
-    const sig = stsSignal(0);
-    let runs = 0;
-    stsEffect(() => {
-      sig.value;
-      runs++;
-    });
-    for (let i = 1; i <= N; i++) sig.value = i;
-    if (runs !== N + 1) throw new Error(`sts runs ${runs}`);
-  });
-  const preact = measure(() => {
-    const sig = preactSignal(0);
-    let runs = 0;
-    preactEffect(() => {
-      sig.value;
-      runs++;
-    });
-    for (let i = 1; i <= N; i++) sig.value = i;
-    if (runs !== N + 1) throw new Error(`preact runs ${runs}`);
-  });
-  const reflex = measure(() => {
-    const sig = reflexSignal(0);
-    let runs = 0;
-    reflexEffect(() => {
-      reflexRead(sig);
-      runs++;
-    });
-    for (let i = 1; i <= N; i++) reflexSet(sig, i);
-    if (runs !== N + 1) throw new Error(`reflex runs ${runs}`);
-  });
-  row(`update+notify 1 effect x${N}`, sts, preact, reflex);
-}
 
-// -------------------------------------------------- many effects, one signal
-{
-  const E = 1_000;
-  const U = 100;
-  const sts = measure(() => {
-    const sig = stsSignal(0);
-    for (let i = 0; i < E; i++) stsEffect(() => void sig.value);
-    for (let i = 0; i < U; i++) sig.value = i;
-  });
-  const preact = measure(() => {
-    const sig = preactSignal(0);
-    for (let i = 0; i < E; i++) preactEffect(() => void sig.value);
-    for (let i = 0; i < U; i++) sig.value = i;
-  });
-  const reflex = measure(() => {
-    const sig = reflexSignal(0);
-    for (let i = 0; i < E; i++)
-      reflexEffect(() => {
-        reflexRead(sig);
+  add(`update+notify 1 subscriber x${N.toLocaleString("en-US")}`, {
+    sts: () => {
+      const sig = stsSignal(0);
+      let runs = 0;
+      const stop = stsEffect(() => {
+        sig.value;
+        runs++;
       });
-    for (let i = 0; i < U; i++) reflexSet(sig, i);
+      runs = 0;
+      for (let i = 1; i <= N; i++) sig.value = i;
+      stop();
+      if (runs !== N) throw new Error(`sts notify ${runs}`);
+    },
+    jotai: () => {
+      const store = createJotaiStore();
+      const value = jotaiAtom(0);
+      let runs = 0;
+      const stop = store.sub(value, () => {
+        runs++;
+      });
+      for (let i = 1; i <= N; i++) store.set(value, i);
+      stop();
+      if (runs !== N) throw new Error(`jotai notify ${runs}`);
+    },
+    zustand: () => {
+      const store = createZustandStore(() => ({ value: 0 }));
+      let runs = 0;
+      const stop = store.subscribe(() => {
+        runs++;
+      });
+      for (let i = 1; i <= N; i++) store.setState({ value: i });
+      stop();
+      if (runs !== N) throw new Error(`zustand notify ${runs}`);
+    },
+    legend: () => {
+      const value = observable(0);
+      let runs = 0;
+      const stop = legendObserve(() => {
+        value.get();
+        runs++;
+      });
+      runs = 0;
+      for (let i = 1; i <= N; i++) value.set(i);
+      stop();
+      if (runs !== N) throw new Error(`legend notify ${runs}`);
+    },
+    preact: () => {
+      const sig = preactSignal(0);
+      let runs = 0;
+      const stop = preactEffect(() => {
+        sig.value;
+        runs++;
+      });
+      runs = 0;
+      for (let i = 1; i <= N; i++) sig.value = i;
+      stop();
+      if (runs !== N) throw new Error(`preact notify ${runs}`);
+    },
   });
-  row(`${E} effects x${U} updates`, sts, preact, reflex);
 }
 
-// ------------------------------------------------------------ computed chain
+// ---------------------------------------- 1,000 subscribers x100 updates
+{
+  const SUBSCRIBERS = 1_000;
+  const UPDATES = 100;
+  const expected = SUBSCRIBERS * UPDATES;
+
+  add(`${SUBSCRIBERS.toLocaleString("en-US")} subscribers x${UPDATES} updates`, {
+    sts: () => {
+      const sig = stsSignal(0);
+      let runs = 0;
+      const handles: Array<() => void> = new Array(SUBSCRIBERS);
+      for (let i = 0; i < SUBSCRIBERS; i++) {
+        handles[i] = stsEffect(() => {
+          sig.value;
+          runs++;
+        });
+      }
+      runs = 0;
+      for (let i = 1; i <= UPDATES; i++) sig.value = i;
+      for (const stop of handles) stop();
+      if (runs !== expected) throw new Error(`sts fanout ${runs}`);
+    },
+    jotai: () => {
+      const store = createJotaiStore();
+      const value = jotaiAtom(0);
+      let runs = 0;
+      const handles: Array<() => void> = new Array(SUBSCRIBERS);
+      for (let i = 0; i < SUBSCRIBERS; i++) {
+        handles[i] = store.sub(value, () => {
+          runs++;
+        });
+      }
+      for (let i = 1; i <= UPDATES; i++) store.set(value, i);
+      for (const stop of handles) stop();
+      if (runs !== expected) throw new Error(`jotai fanout ${runs}`);
+    },
+    zustand: () => {
+      const store = createZustandStore(() => ({ value: 0 }));
+      let runs = 0;
+      const handles: Array<() => void> = new Array(SUBSCRIBERS);
+      for (let i = 0; i < SUBSCRIBERS; i++) {
+        handles[i] = store.subscribe(() => {
+          runs++;
+        });
+      }
+      for (let i = 1; i <= UPDATES; i++) store.setState({ value: i });
+      for (const stop of handles) stop();
+      if (runs !== expected) throw new Error(`zustand fanout ${runs}`);
+    },
+    legend: () => {
+      const value = observable(0);
+      let runs = 0;
+      const handles: Array<() => void> = new Array(SUBSCRIBERS);
+      for (let i = 0; i < SUBSCRIBERS; i++) {
+        handles[i] = legendObserve(() => {
+          value.get();
+          runs++;
+        });
+      }
+      runs = 0;
+      for (let i = 1; i <= UPDATES; i++) value.set(i);
+      for (const stop of handles) stop();
+      if (runs !== expected) throw new Error(`legend fanout ${runs}`);
+    },
+    preact: () => {
+      const sig = preactSignal(0);
+      let runs = 0;
+      const handles: Array<() => void> = new Array(SUBSCRIBERS);
+      for (let i = 0; i < SUBSCRIBERS; i++) {
+        handles[i] = preactEffect(() => {
+          sig.value;
+          runs++;
+        });
+      }
+      runs = 0;
+      for (let i = 1; i <= UPDATES; i++) sig.value = i;
+      for (const stop of handles) stop();
+      if (runs !== expected) throw new Error(`preact fanout ${runs}`);
+    },
+  });
+}
+
+// ------------------------------------------------------ computed chains
 for (const depth of [100, 1_000]) {
-  const N = depth === 100 ? 2_000 : 200;
-  const sts = measure(() => {
-    const source = stsSignal(0);
-    let node = stsComputed(() => source.value);
-    for (let i = 0; i < depth - 1; i++) {
-      const previous = node;
-      node = stsComputed(() => previous.value + 1);
-    }
-    let seen = 0;
-    stsEffect(() => {
-      seen = node.value;
-    });
-    for (let i = 0; i < N; i++) source.value = i;
-    if (seen !== N - 1 + depth - 1) throw new Error(`sts chain ${seen}`);
-  }, 1);
-  const preact = measure(() => {
-    const source = preactSignal(0);
-    let node = preactComputed(() => source.value);
-    for (let i = 0; i < depth - 1; i++) {
-      const previous = node;
-      node = preactComputed(() => previous.value + 1);
-    }
-    let seen = 0;
-    preactEffect(() => {
-      seen = node.value;
-    });
-    for (let i = 0; i < N; i++) source.value = i;
-    if (seen !== N - 1 + depth - 1) throw new Error(`preact chain ${seen}`);
-  }, 1);
-  const reflex = measure(() => {
-    const source = reflexSignal(0);
-    let node = reflexComputed(() => reflexRead(source));
-    for (let i = 0; i < depth - 1; i++) {
-      const previous = node;
-      node = reflexComputed(() => reflexRead<number>(previous) + 1);
-    }
-    let seen = 0;
-    reflexEffect(() => {
-      seen = reflexRead<number>(node);
-    });
-    for (let i = 0; i < N; i++) reflexSet(source, i);
-    if (seen !== N - 1 + depth - 1) throw new Error(`reflex chain ${seen}`);
-  }, 1);
-  row(`computed chain depth=${depth} x${N}`, sts, preact, reflex);
+  const UPDATES = depth === 100 ? 2_000 : 200;
+  const expected = UPDATES - 1 + depth - 1;
+
+  add(`computed chain depth=${depth.toLocaleString("en-US")} x${UPDATES.toLocaleString("en-US")}`, {
+    sts: () => {
+      const source = stsSignal(0);
+      let node = stsComputed(() => source.value);
+      for (let i = 0; i < depth - 1; i++) {
+        const previous = node;
+        node = stsComputed(() => previous.value + 1);
+      }
+      let seen = 0;
+      const stop = stsEffect(() => {
+        seen = node.value;
+      });
+      for (let i = 0; i < UPDATES; i++) source.value = i;
+      stop();
+      if (seen !== expected) throw new Error(`sts chain ${seen}`);
+    },
+    jotai: () => {
+      const store = createJotaiStore();
+      const source = jotaiAtom(0);
+      let node = jotaiAtom((get) => get(source));
+      for (let i = 0; i < depth - 1; i++) {
+        const previous = node;
+        node = jotaiAtom((get) => get(previous) + 1);
+      }
+      let seen = 0;
+      const stop = store.sub(node, () => {
+        seen = store.get(node);
+      });
+      seen = store.get(node);
+      for (let i = 0; i < UPDATES; i++) store.set(source, i);
+      stop();
+      if (seen !== expected) throw new Error(`jotai chain ${seen}`);
+    },
+    legend: () => {
+      const source = observable(0);
+      let node = legendComputed(() => source.get());
+      for (let i = 0; i < depth - 1; i++) {
+        const previous = node;
+        node = legendComputed(() => previous.get() + 1);
+      }
+      let seen = 0;
+      const stop = legendObserve(() => {
+        seen = node.get();
+      });
+      for (let i = 0; i < UPDATES; i++) source.set(i);
+      stop();
+      if (seen !== expected) throw new Error(`legend chain ${seen}`);
+    },
+    preact: () => {
+      const source = preactSignal(0);
+      let node = preactComputed(() => source.value);
+      for (let i = 0; i < depth - 1; i++) {
+        const previous = node;
+        node = preactComputed(() => previous.value + 1);
+      }
+      let seen = 0;
+      const stop = preactEffect(() => {
+        seen = node.value;
+      });
+      for (let i = 0; i < UPDATES; i++) source.value = i;
+      stop();
+      if (seen !== expected) throw new Error(`preact chain ${seen}`);
+    },
+  });
 }
 
 // ---------------------------------------------------------------- diamond
 {
-  const width = 100;
-  const N = 1_000;
-  const sts = measure(() => {
-    const source = stsSignal(0);
-    const branches = Array.from({ length: width }, (_, i) =>
-      stsComputed(() => source.value + i)
-    );
-    const top = stsComputed(() =>
-      branches.reduce((sum, branch) => sum + branch.value, 0)
-    );
-    let seen = 0;
-    stsEffect(() => {
-      seen = top.value;
-    });
-    for (let i = 0; i < N; i++) source.value = i;
-    if (seen !== width * (N - 1) + (width * (width - 1)) / 2) {
-      throw new Error("sts diamond");
-    }
-  }, 1);
-  const preact = measure(() => {
-    const source = preactSignal(0);
-    const branches = Array.from({ length: width }, (_, i) =>
-      preactComputed(() => source.value + i)
-    );
-    const top = preactComputed(() =>
-      branches.reduce((sum, branch) => sum + branch.value, 0)
-    );
-    let seen = 0;
-    preactEffect(() => {
-      seen = top.value;
-    });
-    for (let i = 0; i < N; i++) source.value = i;
-    if (seen !== width * (N - 1) + (width * (width - 1)) / 2) {
-      throw new Error("preact diamond");
-    }
-  }, 1);
-  const reflex = measure(() => {
-    const source = reflexSignal(0);
-    const branches = Array.from({ length: width }, (_, i) =>
-      reflexComputed(() => reflexRead<number>(source) + i)
-    );
-    const top = reflexComputed(() =>
-      branches.reduce((sum, branch) => sum + reflexRead<number>(branch), 0)
-    );
-    let seen = 0;
-    reflexEffect(() => {
-      seen = reflexRead<number>(top);
-    });
-    for (let i = 0; i < N; i++) reflexSet(source, i);
-    if (seen !== width * (N - 1) + (width * (width - 1)) / 2) {
-      throw new Error("reflex diamond");
-    }
-  }, 1);
-  row(`diamond width=${width} x${N}`, sts, preact, reflex);
+  const WIDTH = 100;
+  const UPDATES = 1_000;
+  const expected = WIDTH * (UPDATES - 1) + (WIDTH * (WIDTH - 1)) / 2;
+
+  add(`diamond width=${WIDTH} x${UPDATES.toLocaleString("en-US")}`, {
+    sts: () => {
+      const source = stsSignal(0);
+      const branches = Array.from({ length: WIDTH }, (_, i) =>
+        stsComputed(() => source.value + i)
+      );
+      const top = stsComputed(() =>
+        branches.reduce((sum, branch) => sum + branch.value, 0)
+      );
+      let seen = 0;
+      const stop = stsEffect(() => {
+        seen = top.value;
+      });
+      for (let i = 0; i < UPDATES; i++) source.value = i;
+      stop();
+      if (seen !== expected) throw new Error(`sts diamond ${seen}`);
+    },
+    jotai: () => {
+      const store = createJotaiStore();
+      const source = jotaiAtom(0);
+      const branches = Array.from({ length: WIDTH }, (_, i) =>
+        jotaiAtom((get) => get(source) + i)
+      );
+      const top = jotaiAtom((get) =>
+        branches.reduce((sum, branch) => sum + get(branch), 0)
+      );
+      let seen = 0;
+      const stop = store.sub(top, () => {
+        seen = store.get(top);
+      });
+      seen = store.get(top);
+      for (let i = 0; i < UPDATES; i++) store.set(source, i);
+      stop();
+      if (seen !== expected) throw new Error(`jotai diamond ${seen}`);
+    },
+    legend: () => {
+      const source = observable(0);
+      const branches = Array.from({ length: WIDTH }, (_, i) =>
+        legendComputed(() => source.get() + i)
+      );
+      const top = legendComputed(() =>
+        branches.reduce((sum, branch) => sum + branch.get(), 0)
+      );
+      let seen = 0;
+      const stop = legendObserve(() => {
+        seen = top.get();
+      });
+      for (let i = 0; i < UPDATES; i++) source.set(i);
+      stop();
+      if (seen !== expected) throw new Error(`legend diamond ${seen}`);
+    },
+    preact: () => {
+      const source = preactSignal(0);
+      const branches = Array.from({ length: WIDTH }, (_, i) =>
+        preactComputed(() => source.value + i)
+      );
+      const top = preactComputed(() =>
+        branches.reduce((sum, branch) => sum + branch.value, 0)
+      );
+      let seen = 0;
+      const stop = preactEffect(() => {
+        seen = top.value;
+      });
+      for (let i = 0; i < UPDATES; i++) source.value = i;
+      stop();
+      if (seen !== expected) throw new Error(`preact diamond ${seen}`);
+    },
+  });
 }
 
-// ------------------------------------------------------------- batch 10k
+// --------------------------------------------------------- batched writes
 {
   const N = 10_000;
-  const sts = measure(() => {
-    const sig = stsSignal(0);
-    let runs = 0;
-    stsEffect(() => {
-      sig.value;
-      runs++;
-    });
-    stsBatch(() => {
-      for (let i = 0; i < N; i++) sig.value = i;
-    });
-    if (runs !== 2) throw new Error(`sts batch ${runs}`);
+
+  add(`batch ${N.toLocaleString("en-US")} writes`, {
+    sts: () => {
+      const sig = stsSignal(0);
+      let runs = 0;
+      const stop = stsEffect(() => {
+        sig.value;
+        runs++;
+      });
+      runs = 0;
+      stsBatch(() => {
+        for (let i = 0; i < N; i++) sig.value = i;
+      });
+      stop();
+      if (runs !== 1) throw new Error(`sts batch ${runs}`);
+    },
+    legend: () => {
+      const value = observable(0);
+      let runs = 0;
+      const stop = legendObserve(() => {
+        value.get();
+        runs++;
+      });
+      runs = 0;
+      legendBatch(() => {
+        for (let i = 0; i < N; i++) value.set(i);
+      });
+      stop();
+      if (runs !== 1) throw new Error(`legend batch ${runs}`);
+    },
+    preact: () => {
+      const sig = preactSignal(0);
+      let runs = 0;
+      const stop = preactEffect(() => {
+        sig.value;
+        runs++;
+      });
+      runs = 0;
+      preactBatch(() => {
+        for (let i = 0; i < N; i++) sig.value = i;
+      });
+      stop();
+      if (runs !== 1) throw new Error(`preact batch ${runs}`);
+    },
   });
-  const preact = measure(() => {
-    const sig = preactSignal(0);
-    let runs = 0;
-    preactEffect(() => {
-      sig.value;
-      runs++;
-    });
-    preactBatch(() => {
-      for (let i = 0; i < N; i++) sig.value = i;
-    });
-    if (runs !== 2) throw new Error(`preact batch ${runs}`);
-  });
-  const reflex = measure(() => {
-    const sig = reflexSignal(0);
-    let runs = 0;
-    reflexEffect(() => {
-      reflexRead(sig);
-      runs++;
-    });
-    reflexBatch(() => {
-      for (let i = 0; i < N; i++) reflexSet(sig, i);
-    });
-    if (runs !== 2) throw new Error(`reflex batch ${runs}`);
-  });
-  row(`batch ${N} writes`, sts, preact, reflex);
 }
 
 console.log(`\nBun ${Bun.version}\n`);
 console.table(
-  rows.map((r) => ({
-    benchmark: r.benchmark,
-    "sts (ms)": r.sts.toFixed(2),
-    "preact (ms)": r.preact.toFixed(2),
-    "reflex (ms)": r.reflex.toFixed(2),
-    "sts/preact": (r.sts / r.preact).toFixed(2) + "x",
-    "sts/reflex": (r.sts / r.reflex).toFixed(2) + "x",
-  }))
+  rows.map((row) => {
+    const output: Record<string, string> = { benchmark: row.benchmark };
+    for (const lib of LIBS) {
+      output[lib.label] = row.values[lib.key]?.toFixed(2) ?? "—";
+    }
+    return output;
+  })
+);
+console.log(
+  "\nAll values are median milliseconds over 7 samples; lower is better. " +
+    "Jotai and Zustand are store libraries, so computed/batch rows are not applicable."
 );
