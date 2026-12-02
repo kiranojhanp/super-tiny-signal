@@ -28,7 +28,7 @@
     "test:react": "bun test tests/react",
     "bench": "bun run benchmarks/native.bench.ts",
     "bench:api": "bun run benchmarks/core.bench.ts",
-    "release": "npx bumpp --commit --push --tag && npm publish"
+    "release": "npx bumpp --commit --push --tag"
   },
   "keywords": [
     "super-tiny-signal"
@@ -67,5 +67,9 @@
     "react": {
       "optional": true
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }
