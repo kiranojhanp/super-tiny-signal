@@ -30,15 +30,24 @@ bun run bench            # native benchmark
 
 ## Release
 
-Versions are tagged from `main`:
+Update `CHANGELOG.md`, `README.md`, and the guides before tagging. Then publish
+from `main` with a tag that matches `package.json`:
+
+```bash
+VERSION=$(node -p "require('./package.json').version")
+git tag "v$VERSION"
+git push origin "v$VERSION"
+```
+
+For an interactive version bump that commits, tags, and pushes in one step, use:
 
 ```bash
 bun run release
 ```
 
 The tag triggers `.github/workflows/npm-publish.yml`, which runs tests, typecheck,
-build, package lint, dist import checks, and publishes with npm OIDC trusted
-publishing.
+build, package lint, dist import checks, package-content checks, and publishes
+with npm OIDC trusted publishing.
 
-The third-party license notice lives in the README Credits section and must be
-present before publishing.
+The publish workflow verifies that the tag matches `package.json` and that the
+third-party license notice remains in the README Credits section.

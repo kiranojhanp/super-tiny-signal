@@ -6,67 +6,177 @@
 npm install super-tiny-signal
 ```
 
+React 18+ is only needed for the optional adapter:
+
+```bash
+npm install react react-dom
+```
+
+```ts
+import { useSignalValue } from "super-tiny-signal/react";
+```
+
+The package supports Node.js 18+, modern browsers, ESM, and CommonJS. It has no
+runtime dependencies.
+
 ## Quick start
 
 ```ts
-import { signal, derived, effect } from "super-tiny-signal";
+import { signal, computed, effect, batch } from "super-tiny-signal";
 
-const [count, setCount] = signal(1);
-const doubled = derived(() => count() * 2);
+const count = signal(1);
+const doubled = computed(() => count.value * 2);
 
 const stop = effect(() => {
-  console.log(`count=${count()} doubled=${doubled()}`);
+  console.log(`count=${count.value} doubled=${doubled.value}`);
 });
 
-setCount(2);
+count.value = 2;
+
+batch(() => {
+  count.value = 10;
+  count.value = 20;
+});
+
 stop();
 ```
 
-## Core API
+## Signals
 
-### Reactivity primitives
+`signal()` returns a `Signal<T>` with a `.value` accessor.
 
 ```ts
-import {
-  signal,
-  derived,
-  effect,
-  batch,
-  bindText,
-  bindAttr,
-  on,
-} from "super-tiny-signal";
+import { signal } from "super-tiny-signal";
 
-const [a, setA] = signal(1);
-const [b, setB] = signal(2);
-const sum = derived(() => a() + b());
+const count = signal(0);
 
-const dispose = effect(() => {
-  console.log("sum", sum());
+count.value = 1;
+console.log(count.value); // 1
+console.log(count.peek()); // 1, without creating a dependency
+```
+
+Signals are iterable, so tuple-style code also works:
+
+```ts
+const [read, write] = signal(0);
+
+write((previous) => previous + 1);
+console.log(read()); // 1
+```
+
+Options can provide a custom equality function and a debug name:
+
+```ts
+const user = signal(
+  { id: 1, name: "Ada" },
+  {
+    equals: (a, b) => a.id === b.id,
+    name: "user",
+  },
+);
+```
+
+Use `subscribe()` when you want to observe a single signal:
+
+```ts
+const stop = count.subscribe((value) => {
+  console.log("count", value);
 });
+
+stop();
+```
+
+## Computed values
+
+`computed()` returns a lazy read-only `Computed<T>`. `derived()` returns the
+callable getter form.
+
+```ts
+import { signal, computed, derived } from "super-tiny-signal";
+
+const count = signal(1);
+
+const doubled = computed(() => count.value * 2);
+console.log(doubled.value); // 2
+
+const doubledFn = derived(() => count.value * 2);
+console.log(doubledFn()); // 2
+```
+
+Computed options:
+
+- `equals(previous, next)` keeps the previous value and version when values are equal.
+- `eager: true` keeps a hidden subscription so the computed stays hot.
+
+Computed writes throw. Evaluation depth is capped at 1,024 frames with a clear
+error instead of a stack overflow.
+
+## Effects and scheduling
+
+Effects run immediately, track the signals read during execution, and flush
+synchronously when a dependency changes.
+
+```ts
+import { signal, effect } from "super-tiny-signal";
+
+const count = signal(0);
+
+const stop = effect(() => {
+  console.log(count.value);
+});
+
+count.value = 1; // effect runs synchronously
+stop();
+```
+
+Group writes with `batch()`. The callback result is returned.
+
+```ts
+import { batch, signal } from "super-tiny-signal";
+
+const a = signal(1);
+const b = signal(2);
 
 batch(() => {
-  setA(10);
-  setB(20);
+  a.value = 10;
+  b.value = 20;
 });
-
-const output = document.createElement("p");
-bindText(output, () => `sum=${sum()}`);
-bindAttr(output, "data-ready", () => (sum() > 0 ? "yes" : null));
-on(document.body, "click", () => console.log("clicked body"));
-
-dispose();
 ```
 
-Signals also expose the object API:
+- `untracked(fn)` reads signals without recording dependencies.
+- `action(fn)` batches writes and runs reads untracked.
+- Effect disposers also implement `Symbol.dispose`.
+- `flushEffects()` is internal; there is no public promise to await for normal
+  effect delivery.
+
+## Async computed values
+
+`asyncComputed()` is for async derivations that need status signals.
 
 ```ts
-const count = signal(0);
-count.value = 1;
-console.log(count.value, count.peek());
+import { signal, asyncComputed } from "super-tiny-signal";
+
+const userId = signal(1);
+
+const user = asyncComputed(async () => {
+  const id = userId.value; // tracked before the first await
+  const response = await fetch(`/api/users/${id}`);
+  return response.json();
+});
+
+console.log(user.value);       // last successful value or undefined
+console.log(user.pending.value);
+console.log(user.settled.value);
+console.log(user.failed.value);
+console.log(user.error.value);
 ```
 
-### Hook-style helpers (framework agnostic)
+Only reads before the first `await` can be tracked. Call `user.dispose()` to stop
+tracking and ignore results from an in-flight run.
+
+## Framework-agnostic hooks
+
+These helpers mirror familiar hook names without requiring a framework:
 
 ```ts
 import { useState, useMemo, useEffect } from "super-tiny-signal";
@@ -78,11 +188,82 @@ const stop = useEffect(() => {
   console.log("doubled", doubled());
 });
 
-setCount((prev) => prev + 1);
+setCount((previous) => previous + 1);
 stop();
 ```
 
-### Store and persistence
+## Vanilla DOM helpers
+
+`bindText`, `bindAttr`, and `on` attach reactive behavior directly to DOM nodes.
+Bindings and listeners are cleaned up automatically when a node is removed from
+the document.
+
+```ts
+import { signal, bindText, bindAttr, on } from "super-tiny-signal";
+
+const count = signal(1);
+const output = document.querySelector("#count")!;
+const button = document.querySelector("#increment")!;
+
+bindText(output, () => `Count: ${count.value}`);
+bindAttr(output, "data-ready", () => (count.value > 0 ? "yes" : null));
+
+on(button, "click", () => {
+  count.value += 1;
+});
+```
+
+`bindAttr` removes unsafe URL attributes and inline event handlers rather than
+writing them.
+
+## Stores
+
+A store is an object of state fields and actions. State fields become
+signal-backed; actions stay as functions.
+
+```ts
+import { createStore } from "super-tiny-signal";
+
+type Counter = {
+  count: number;
+  label: string;
+  increment: () => void;
+};
+
+const store = createStore<Counter>((set, get) => ({
+  count: 0,
+  label: "counter",
+  increment: () => set({ count: get().count + 1 }),
+}));
+
+store.increment();
+store.setState({ count: 10 });
+
+console.log(store.getState());
+console.log(store.getInitialState());
+```
+
+Store subscribers receive the current and previous state. Selector
+subscriptions only call the listener when the selected slice changes.
+
+```ts
+store.subscribe((state, previous) => {
+  console.log(previous.count, "->", state.count);
+});
+
+const unsubscribe = store.subscribe(
+  (state) => state.count,
+  (count, previousCount) => {
+    console.log(count, previousCount);
+  },
+  { equalityFn: Object.is, fireImmediately: true },
+);
+```
+
+Store notifications are coalesced into a microtask. Read individual fields with
+`store.count.value` or destructure with `const [read] = store.count`.
+
+## Persistence
 
 ```ts
 import { createStore, persist, createJSONStorage } from "super-tiny-signal";
@@ -93,20 +274,28 @@ const store = createStore(
   persist(
     () => ({
       count: 0,
-      theme: "light",
+      theme: "light" as "light" | "dark",
     }),
-    { name: "counter", storage, version: 1 },
+    {
+      name: "counter",
+      storage,
+      version: 2,
+      partialize: (state) => ({ theme: state.theme }),
+      migrate: (state, version) => {
+        // Convert an older payload to the current shape.
+        return state;
+      },
+    },
   ),
 );
-
-store.setState({ theme: "dark" });
-console.log(store.getState().theme);
 ```
 
-See [store and persistence](store-and-persistence.md) for adapters, hydration,
-and error handling.
+Hydration is asynchronous. Check `store.persist?.hasHydrated()` before treating
+stored state as available. See
+[store and persistence](store-and-persistence.md) for the full lifecycle,
+validation, IndexedDB, and error handling.
 
-### React
+## React
 
 ```tsx
 import { signal } from "super-tiny-signal";
@@ -117,64 +306,59 @@ const count = signal(0);
 function Counter() {
   const value = useSignalValue(count);
   const setValue = useSetSignal(count);
-  return <button onClick={() => setValue((n) => n + 1)}>{value}</button>;
+
+  return (
+    <button onClick={() => setValue((previous) => previous + 1)}>
+      {value}
+    </button>
+  );
 }
 ```
 
 See [React integration](react.md) for Provider, store hooks, selectors,
 Suspense, hydration, and SSR.
 
-## Before vs after
-
-```ts
-// Before
-const count = signal(0);
-count.value = count.value + 1;
-effect(() => console.log(count.value));
-
-// After
-const [count, setCount] = signal(0);
-setCount((prev) => prev + 1);
-effect(() => console.log(count()));
-```
-
-- Less boilerplate: no repetitive `.value` in most reactive code.
-- Better vanilla DOM DX: direct `bindText`/`bindAttr`/`on` helpers, no VDOM.
-- Safer lifecycle: scope-aware cleanup when bound DOM nodes are removed.
-
 ## Full exports
 
 ```ts
 import {
+  Signal,
   signal,
-  derived,
+  Computed,
   computed,
+  derived,
   asyncComputed,
   effect,
   batch,
   untracked,
   action,
+  bindText,
+  bindAttr,
+  on,
   createStore,
   persist,
   createJSONStorage,
   createIndexedDBStorage,
-  useState,
-  useMemo,
   useEffect,
-  bindText,
-  bindAttr,
-  on,
+  useMemo,
+  useState,
   deepEqual,
   shallow,
 } from "super-tiny-signal";
+
+import type { Store, ComputedSignal } from "super-tiny-signal";
 ```
 
-React hooks are exported from `super-tiny-signal/react`.
+React hooks and helpers are exported from `super-tiny-signal/react`.
 
 ## Development
 
 ```bash
-npm run build
+bun install
 bun test
+bun run test:types
+bun run build
+bun run test:build
+bun run test:dist
 bun run bench
 ```

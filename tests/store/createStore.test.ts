@@ -100,6 +100,14 @@ describe("createStore", () => {
     }).toThrow("reserved");
   });
 
+  test("should reject reserved property name 'getInitialState'", () => {
+    expect(() => {
+      createStore(() => ({
+        getInitialState: "invalid",
+      } as unknown as Record<string, unknown>));
+    }).toThrow("reserved");
+  });
+
   test("should handle nested objects", () => {
     const store = createStore(() => ({
       user: { name: "Alice", age: 30 },

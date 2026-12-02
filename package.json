@@ -1,8 +1,8 @@
 {
   "module": "./dist/index.js",
   "name": "super-tiny-signal",
-  "version": "0.1.1",
-  "description": "A lightweight reactive library with hook-inspired APIs for plain HTML.",
+  "version": "0.2.0",
+  "description": "Tiny, fast, framework-agnostic signals and stores for TypeScript with optional React bindings and persistence.",
   "homepage": "https://github.com/kiranojhanp/super-tiny-signal#readme",
   "bugs": "https://github.com/kiranojhanp/super-tiny-signal/issues",
   "repository": {
@@ -35,7 +35,7 @@
     "test:types": "tsc -p tsconfig.json --noEmit",
     "test:build": "publint --strict",
     "test:dist": "node scripts/verify-dist.mjs",
-    "prepublishOnly": "bun test && bun run build && bun run test:build && bun run test:dist"
+    "prepublishOnly": "bun test && bun run test:types && bun run build && bun run test:build && bun run test:dist"
   },
   "keywords": [
     "signals",

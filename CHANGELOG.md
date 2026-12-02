@@ -5,7 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-02
+
+No intentional breaking API changes. This release focuses on async/persistence
+features, correctness fixes, dual-format packaging, and current documentation.
 
 ### Added
 
@@ -38,6 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sideEffects: false`, Node engine metadata, expanded package exports, and a root `LICENSE`.
 - React `"use client"` boundary preserved in built output.
 - Added `SECURITY.md` and `CONTRIBUTING.md`.
+- Updated the README, getting-started guide, React guide, reactivity internals,
+  persistence guide, migration guide, benchmark notes, and test-suite guide to
+  match the current API and package formats.
+- Added package-contract, persistence-lifecycle, selector, shallow-equality,
+  async-computed race, and React store-switching coverage.
 
 ## [0.1.1] - 2026-12-02
 

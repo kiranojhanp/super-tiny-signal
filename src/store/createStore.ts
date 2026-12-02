@@ -130,7 +130,12 @@ export function createStore<T extends Record<string, unknown>>(
   };
 
   // Reserved property names that cannot be used in store state
-  const RESERVED_PROPERTIES = new Set(['getState', 'setState', 'subscribe']);
+  const RESERVED_PROPERTIES = new Set([
+    "getState",
+    "getInitialState",
+    "setState",
+    "subscribe",
+  ]);
 
   // Initialize state using the initializer.
   // Non-function properties are wrapped in signals.

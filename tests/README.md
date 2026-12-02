@@ -2,20 +2,31 @@
 
 ```bash
 bun test                      # everything
+bun test tests/core           # signals, computed, async computed, effects, regressions
+bun test tests/store          # store API, selectors, subscriptions, snapshots
+bun test tests/persist        # persistence lifecycle, migration, hydration races
 bun test tests/reliability    # property-based, graph, persistence, memory probes
 bun test tests/security       # prototype pollution, tampered storage, DoS, DOM injection
 bun test tests/performance    # scale + memory (spawns isolated GC probes)
-bun test tests/react          # useSyncExternalStore, StrictMode, concurrent rendering
+bun test tests/react          # hooks, StrictMode, concurrent rendering, SSR
+bun test tests/package        # published package contract and entry points
 ```
 
 ## Layout
 
 | Directory | Focus |
 | --- | --- |
+| `tests/core` | signal/computed/async-computed behavior, batching, actions, effect lifecycle, regressions |
+| `tests/store` | store creation, snapshots, updates, subscribers, selector equality, error handling |
+| `tests/persist` | migration, merge, validation, hydration lifecycle, scheduled saves, races |
+| `tests/utils` | `deepEqual` and `shallow`, including Date/RegExp/Map/Set/iterables |
+| `tests/dom` | `bindText`, `bindAttr`, `on`, unsafe URL rejection, node cleanup |
+| `tests/hooks` | framework-agnostic `useState`, `useMemo`, `useEffect` |
 | `tests/reliability` | fast-check DAG model, glitch freedom, exactly-once effects, diamond/chain/conditional graphs, throwing effects/computeds, disposal, re-entrancy, loop guard, hydration races, shared keys, IndexedDB |
 | `tests/security` | prototype pollution, tampered/hostile storage, cyclic/deep DoS inputs, DOM injection |
 | `tests/performance` | 10k signals/effects, 1k-deep chains, fan-out, batch vs unbatched, 2k-key store, 100k effect/binding churn |
-| `tests/react` | a minimal `useSyncExternalStore` binding under StrictMode, concurrent/transition updates, 300–1,000 subscribers, unmount leaks |
+| `tests/react` | `useSyncExternalStore` hooks under StrictMode, concurrent/transition updates, provider isolation, selectors, Suspense hydration, SSR, 300–1,000 subscribers, unmount leaks |
+| `tests/package` | dual ESM/CJS exports, conditional declarations, shipped files, optional React peer, provenance metadata |
 
 ## Conventions
 
@@ -33,7 +44,21 @@ bun test tests/react          # useSyncExternalStore, StrictMode, concurrent ren
 - Subprocess fixtures are used for tests that would otherwise hang the runner
   (eager-computed chain, moved-DOM-node cleanup) or pollute module state.
 
+## Release checks
+
+```bash
+bun test
+bun run test:types
+bun run build
+bun run test:build
+bun run test:dist
+```
+
+`test:build` runs `publint --strict`. `test:dist` imports both the ESM and CJS
+entry points and verifies the React subpath.
+
 ## Dependencies
 
 `fast-check`, `react`, `react-dom`, `@testing-library/react`, `happy-dom`,
-`@types/react`, `@types/react-dom` are dev dependencies.
+`@types/react`, `@types/react-dom`, `publint`, `tsup`, and `typescript` are dev
+dependencies.

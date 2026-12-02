@@ -1,9 +1,10 @@
-# reactivity internals
+# Reactivity internals
 
 The runtime lives in `src/core/reactive`. It uses intrusive dependency edges
-and monotonic versions instead of allocating a `Set` per effect run.
+and monotonic versions instead of allocating a fresh `Set` for every effect
+run. The public API stays intentionally small.
 
-## dependency tracking flow
+## Dependency tracking flow
 
 ```mermaid
 sequenceDiagram
@@ -24,21 +25,33 @@ sequenceDiagram
   Eff->>Q: validate versions, run at most once
 ```
 
-## signals
+## Signals
 
-`signal<T>()` returns a `Signal<T>` object.
+`signal<T>(initial, options?)` returns a `Signal<T>` object.
 
 - `.value` reads and tracks the current consumer.
 - `.value = next` writes, then the host drains affected effects synchronously.
-- `[Symbol.iterator]` yields `[get, set]`, so `const [count, setCount] = signal(0)` still works.
+- `[Symbol.iterator]` yields `[get, set]`, so `const [count, setCount] = signal(0)` works.
 - `.peek()` reads without tracking.
-- `.subscribe(fn)` is a convenience effect over the value.
-- Default comparison is `Object.is`; pass `{ equals }` for a custom check.
+- `.subscribe(fn)` runs immediately and then on every committed change.
+- The default comparison is `Object.is`; pass `{ equals }` to customize it.
 - The signal is branded with `Symbol.for("super-tiny-signal")`.
+- A signal is also serializable via `toJSON()` and usable in string coercion.
 
-## effects and scheduler
+Custom equality suppresses writes when it returns true:
 
-`effect(fn)` runs immediately, then on every committed dependency change.
+```ts
+const user = signal(
+  { id: 1, name: "Ada" },
+  { equals: (a, b) => a.id === b.id },
+);
+
+user.value = { id: 1, name: "Grace" }; // no write; ids match
+```
+
+## Effects and the scheduler
+
+`effect(fn)` runs immediately and then on every committed dependency change.
 
 - The host keeps a FIFO ring of woken watchers and drains it in the same task.
 - `batch(fn)` holds delivery until the outermost batch completes and returns the
@@ -49,18 +62,35 @@ sequenceDiagram
   that reverts to the same value does not duplicate work.
 - A per-drain guard stops an effect that keeps waking itself
   (`Effect flush exceeded maximum iterations (100)`).
-- `flushEffects()` remains as an awaitable compatibility shim; delivery is
-  already synchronous.
+- Effect disposers implement `Symbol.dispose`.
+- `flushEffects()` is an internal scheduler helper. There is no public promise
+  to await for normal effect delivery because effects are synchronous.
 
-## computed values
+`untracked(fn)` runs a callback without recording dependencies. `action(fn)`
+wraps a function so its writes are batched and its reads are untracked.
 
-`computed<T>()` returns a lazy `Computed<T>` object; `derived<T>()` returns the
-callable `() => T` form.
+```ts
+import { action, signal } from "super-tiny-signal";
+
+const a = signal(0);
+const b = signal(0);
+
+const update = action((next: number) => {
+  a.value = next;
+  b.value = next * 2;
+});
+```
+
+## Computed values
+
+`computed<T>(fn, options?)` returns a lazy `Computed<T>` object;
+`derived<T>(fn)` returns the callable `() => T` form.
 
 - A computed recomputes on demand when a source version changes.
 - Downstream effects only run when the computed's committed value changes.
-- `{ equals }` implements a cutoff: the previous value is kept when equal.
-- Evaluation depth is capped at 1,024 computed frames; deeper graphs throw a clear depth error instead of overflowing the stack.
+- `{ equals }` implements a cutoff: the previous value and version are kept when equal.
+- Evaluation depth is capped at 1,024 computed frames; deeper graphs throw a
+  clear depth error instead of overflowing the stack.
 - `{ eager: true }` keeps a hidden subscriber so the value stays hot.
 - Writes are blocked (`Cannot set value of a computed signal`).
 - Errors are stored; the next source change retries, and `value` rethrows until
@@ -76,23 +106,41 @@ flowchart LR
   E -- changed --> G[bump version, run dependents]
 ```
 
-## async computed
+## Async computed
 
 `asyncComputed(fn)` returns a signal-like value with lifecycle signals:
 
-- `value` — the last successful value
-- `pending` — true while a promise is in flight
-- `settled` — true after the first settlement
-- `failed` / `error` — latest failure state
-- `dispose()` — stop tracking and ignore in-flight results
+- `value` — the last successful value, or `undefined` before the first success.
+- `pending` — true while a promise is in flight.
+- `settled` — true after the first settlement.
+- `failed` / `error` — latest failure state; `error` clears on success.
+- `dispose()` — stop tracking dependencies and ignore in-flight results.
 
-Dependencies read before the first `await` are tracked. Read dependencies before
-awaiting; async reads after an await cannot be tracked.
+Dependencies read before the first `await` are tracked. Async reads after an
+await cannot be tracked, so read reactive inputs before awaiting.
 
-## practical tips
+A newer dependency change supersedes an older in-flight run. Results from stale
+runs are ignored.
 
-- Use `batch` around grouped writes.
-- Prefer `computed` for derivations instead of duplicating state.
+## Stores and batching boundary
+
+Store state fields are signal-backed. `setState()` validates all keys before
+mutating anything, then updates changed signals. Store subscribers are notified
+through a microtask queue, while core effects still flush synchronously. This
+coalesces multiple writes into one subscriber notification without delaying
+reactive graph correctness.
+
+## DOM bindings and cleanup
+
+`bindText`, `bindAttr`, and `on` register their disposer against the bound node.
+A `MutationObserver` cleans bindings when a node is removed from the document.
+A node that is moved within the same mutation batch keeps its bindings.
+
+## Practical tips
+
+- Use `batch()` around grouped writes.
+- Prefer `computed()` for derivations instead of duplicating state.
 - Use `peek()` when you must read without creating a dependency.
-- Effects are synchronous; `await flushEffects()` is only needed for the
-  historical store-notification queue.
+- Use `untracked()` or `action()` at integration boundaries where reads should
+  not subscribe.
+- Do not rely on `flushEffects()` as a public API; effects are synchronous.
