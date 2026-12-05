@@ -120,4 +120,49 @@ for (const source of [coreEsmSource, coreCjsSource]) {
   assert.doesNotMatch(source, /from"react"|require\("react"\)/);
 }
 
+// The devtools entry must detect the Redux DevTools browser extension, which is
+// exposed as a callable store enhancer with a `.connect` method attached, not
+// as a plain object. This guards the "No store found" regression in the
+// published build.
+for (const format of ["esm", "cjs"]) {
+  const globals = globalThis;
+  const previous = globals.__REDUX_DEVTOOLS_EXTENSION__;
+  const initialized = [];
+  let connects = 0;
+
+  const extension = () => {};
+  extension.connect = () => {
+    connects += 1;
+    return {
+      init: (state) => initialized.push(state),
+      send: () => {},
+      subscribe: () => {},
+    };
+  };
+  globals.__REDUX_DEVTOOLS_EXTENSION__ = extension;
+
+  try {
+    const { createStore } = loaded.get(".")[format];
+    const { devtools } = loaded.get("./devtools")[format];
+    const store = createStore(() => ({ count: 0 }));
+    devtools(store, { name: `dist-${format}` });
+    assert.equal(
+      connects,
+      1,
+      `${format}: devtools did not connect to a callable extension`
+    );
+    assert.deepEqual(
+      initialized,
+      [{ count: 0 }],
+      `${format}: devtools did not initialise the connection`
+    );
+  } finally {
+    if (previous === undefined) {
+      delete globals.__REDUX_DEVTOOLS_EXTENSION__;
+    } else {
+      globals.__REDUX_DEVTOOLS_EXTENSION__ = previous;
+    }
+  }
+}
+
 console.log("all package entry points import correctly (ESM + CJS)");

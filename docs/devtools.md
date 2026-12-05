@@ -108,6 +108,20 @@ dependency is added; the extension is detected at runtime.
 const store = devtools(base, { name: "counter" });
 ```
 
+The browser extension exposes `__REDUX_DEVTOOLS_EXTENSION__` as a callable
+store enhancer with a `.connect` method attached, not as a plain object. Both
+shapes are accepted, so the integration works with the real extension as well
+as test doubles.
+
+If DevTools shows **"No store found"**, check that:
+
+- the Redux DevTools extension is installed and enabled for the tab you are
+  inspecting (not a different window or iframe); reload the page after
+  installing or enabling it,
+- `devtools(base, { name })` actually ran and you are using the returned store,
+- the import is not hidden behind a bundler-specific flag such as
+  `import.meta.env?.DEV` when your bundler does not define `import.meta.env`.
+
 The connection supports the standard Redux DevTools controls:
 
 - `JUMP_TO_STATE` / `JUMP_TO_ACTION`
@@ -181,13 +195,41 @@ const store = devtools(
 - `sideEffects: false` is preserved; an unused import is tree-shaken.
 - The only always-on hook in core is a null check for batch begin/end. It is
   `null` unless the devtools entry is loaded.
-- Use a development-only dynamic import if you want devtools in development but
-  zero bytes in production:
+- Use a development-only entry when you want devtools in development but zero
+  bytes in production. The important part is to keep the store returned by
+  `devtools()` and use that everywhere; calling `devtools()` and discarding
+  the result registers the store but drops its action names:
 
 ```ts
+// store.dev.ts — imported instead of ./store in development.
+import { devtools } from "super-tiny-signal/devtools";
+import { base } from "./store";
+
+// `store` is the wrapped store. Read and write through this reference.
+export const store = devtools(base, { name: "counter" });
+```
+
+```ts
+// main.tsx
+import { store } from "./store.dev"; // mapped to ./store in production
+```
+
+If you must use a dynamic import, assign its return value to the store
+reference the app reads, and guard the condition with a flag your bundler
+actually defines:
+
+```ts
+import { createStore } from "super-tiny-signal";
+import type { DevtoolsStore } from "super-tiny-signal/devtools";
+import type { Store } from "super-tiny-signal";
+
+const base = createStore(() => ({ count: 0 }));
+export let store: Store<{ count: number }> | DevtoolsStore<{ count: number }> =
+  base;
+
 if (import.meta.env?.DEV) {
   void import("super-tiny-signal/devtools").then(({ devtools }) => {
-    devtools(store, { name: "counter" });
+    store = devtools(base, { name: "counter" });
   });
 }
 ```

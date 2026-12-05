@@ -91,6 +91,7 @@ interface ReduxDevtoolsMessage {
   payload?:
     | {
         type?: string;
+        status?: boolean;
         nextLiftedState?: {
           computedStates?: Array<{ state?: unknown }>;
         };
@@ -169,6 +170,24 @@ function nowMs(): number {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
 }
 
+/**
+ * The browser extension installs `window.__REDUX_DEVTOOLS_EXTENSION__` as a
+ * callable store enhancer with a `connect` method attached, so the value is a
+ * function rather than a plain object. Some test doubles and older builds use
+ * an object instead; accept both shapes.
+ */
+function isReduxExtension(value: unknown): value is ReduxDevtoolsExtension {
+  if (
+    value === null ||
+    (typeof value !== "object" && typeof value !== "function")
+  ) {
+    return false;
+  }
+  return (
+    typeof (value as { connect?: unknown }).connect === "function"
+  );
+}
+
 function getReduxExtension(): ReduxDevtoolsExtension | null {
   const targets: Array<Record<string, unknown>> = [];
   if (typeof window !== "undefined") {
@@ -178,12 +197,8 @@ function getReduxExtension(): ReduxDevtoolsExtension | null {
 
   for (const target of targets) {
     const extension = target.__REDUX_DEVTOOLS_EXTENSION__;
-    if (
-      extension !== null &&
-      typeof extension === "object" &&
-      typeof (extension as ReduxDevtoolsExtension).connect === "function"
-    ) {
-      return extension as ReduxDevtoolsExtension;
+    if (isReduxExtension(extension)) {
+      return extension;
     }
   }
   return null;
@@ -411,7 +426,12 @@ export function devtools<T extends Record<string, unknown>>(
       }
 
       case "PAUSE_RECORDING":
-        isRecording = !isRecording;
+        isRecording =
+          typeof payload === "object" &&
+          payload !== null &&
+          typeof payload.status === "boolean"
+            ? !payload.status
+            : !isRecording;
         return;
 
       default:

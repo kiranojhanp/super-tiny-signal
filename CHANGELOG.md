@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Redux DevTools now detects the real browser extension, which exposes
+  `window.__REDUX_DEVTOOLS_EXTENSION__` as a callable store enhancer with a
+  `.connect` method rather than a plain object. Previously the extension was
+  never detected, so DevTools reported "No store found".
+- `PAUSE_RECORDING` honors the explicit `status` sent by the extension instead
+  of blindly toggling recording state.
+
 ## [0.2.2] - 2026-12-05
 
 ### Added

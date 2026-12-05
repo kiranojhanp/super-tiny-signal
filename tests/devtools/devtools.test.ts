@@ -195,6 +195,23 @@ describe("devtools Redux connection", () => {
     }
   });
 
+  test("connects when the extension is a callable enhancer (browser shape)", () => {
+    const initialized: unknown[] = [];
+    const extension = (() => {}) as unknown as Record<string, unknown>;
+    extension.connect = () => ({
+      init: (state: unknown) => initialized.push(state),
+      send: () => {},
+      subscribe: () => {},
+    });
+    (globalThis as Record<string, unknown>).__REDUX_DEVTOOLS_EXTENSION__ =
+      extension;
+
+    const store = createStore(() => ({ count: 0 }));
+    devtools(store, { name: "counter" });
+
+    expect(initialized).toEqual([{ count: 0 }]);
+  });
+
   test("sends actions and supports time travel by replaying setState", () => {
     const sent: Array<{ type: string }> = [];
     const initialized: unknown[] = [];
@@ -318,6 +335,49 @@ describe("devtools Redux connection", () => {
     });
     expect(store.getState().count).toBe(9);
     expect(sent.at(-1)).toBeNull();
+  });
+
+  test("honors the explicit paused status sent by the extension", () => {
+    const sent: unknown[] = [];
+    let dispatch: ((message: unknown) => void) | undefined;
+
+    (globalThis as Record<string, unknown>).__REDUX_DEVTOOLS_EXTENSION__ = {
+      connect: () => ({
+        init: () => {},
+        send: (action: unknown) => sent.push(action),
+        subscribe: (listener: (message: unknown) => void) => {
+          dispatch = listener;
+        },
+      }),
+    };
+
+    const store = createStore(() => ({ count: 0 }));
+    const dev = devtools(store, { name: "counter" });
+
+    dev.setState({ count: 1 });
+    expect(sent).toHaveLength(1);
+
+    dispatch?.({
+      type: "DISPATCH",
+      payload: { type: "PAUSE_RECORDING", status: true },
+    });
+    dev.setState({ count: 2 });
+    expect(sent).toHaveLength(1);
+
+    // A repeated "paused" status must not toggle recording back on.
+    dispatch?.({
+      type: "DISPATCH",
+      payload: { type: "PAUSE_RECORDING", status: true },
+    });
+    dev.setState({ count: 3 });
+    expect(sent).toHaveLength(1);
+
+    dispatch?.({
+      type: "DISPATCH",
+      payload: { type: "PAUSE_RECORDING", status: false },
+    });
+    dev.setState({ count: 4 });
+    expect(sent).toHaveLength(2);
   });
 
   test("cleanup unsubscribes and stops recording", () => {
