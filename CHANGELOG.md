@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-05
+
+### Added
+
+- Redux DevTools integration now supports explicit action arguments and action
+  objects on `setState`, plus `RESET` / `COMMIT` / `ROLLBACK` / `IMPORT_STATE` /
+  `PAUSE_RECORDING` controls and `store.devtools.cleanup()`.
+
 ## [0.2.1] - 2026-12-05
 
 This is the next release after `0.1.2`. It supersedes the stale `0.2.0` tarball
@@ -61,10 +69,8 @@ that exists on npm from an earlier build; `0.1.2` remains the previous `latest`.
   - Automatic `hydration:start` / `hydration:finish` events for persisted stores.
   - The root entry does not import devtools; core pays only a null batch-hook
     check when the entry is unused.
-  - Redux DevTools integration supports explicit action arguments and action
-    objects, `RESET` / `COMMIT` / `ROLLBACK` / `IMPORT_STATE` /
-    `PAUSE_RECORDING`, and `store.devtools.cleanup()`. Extension lookup falls
-    back to `globalThis` when `window` exists without an extension.
+  - Redux extension lookup falls back to `globalThis` when `window` exists
+    without an extension.
 - `asyncComputed(fn, { initialValue, equals, signal })` now receives an
   `AbortSignal`, aborts superseded runs when dependencies change, and exposes
   `abort()` and `refresh()` while retaining the last successful value.
