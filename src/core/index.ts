@@ -1,5 +1,5 @@
 export { Signal, signal } from "./signal.js";
-export { Computed, computed, derived } from "./computed.js";
+export { Computed, computed, derived, toPromise } from "./computed.js";
 export type { ComputedOptions, ComputedSignal } from "./computed.js";
 export { asyncComputed } from "./asyncComputed.js";
 export type { AsyncComputed } from "./asyncComputed.js";

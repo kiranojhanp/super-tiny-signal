@@ -17,7 +17,7 @@ bun test tests/package        # published package contract and entry points
 
 | Directory | Focus |
 | --- | --- |
-| `tests/core` | signal/computed/async-computed behavior, batching, actions, effect lifecycle, regressions |
+| `tests/core` | signal/computed behavior, async-computed abort/refresh/supersede lifecycle, batching, actions, effect lifecycle, regressions |
 | `tests/store` | store creation, cached snapshot identity, direct-write invalidation, updates, subscribers, selector equality, error handling, listener fast path |
 | `tests/persist` | migration, merge, validation, hydration lifecycle, scheduled saves, races |
 | `tests/utils` | `deepEqual` and `shallow`, including Date/RegExp/Map/Set/iterables |
@@ -26,7 +26,7 @@ bun test tests/package        # published package contract and entry points
 | `tests/reliability` | fast-check DAG model, glitch freedom, exactly-once effects, diamond/chain/conditional graphs, throwing effects/computeds, disposal, re-entrancy, loop guard, hydration races, shared keys, IndexedDB |
 | `tests/security` | prototype pollution, tampered/hostile storage, cyclic/deep DoS inputs, DOM injection |
 | `tests/performance` | 10k signals/effects, 1k-deep chains, fan-out, batch vs unbatched, 2k-key store, 100k effect/binding churn |
-| `tests/react` | `useSyncExternalStore` hooks under StrictMode, concurrent/transition updates, provider isolation, selectors, Suspense hydration, SSR, 300–1,000 subscribers, unmount leaks |
+| `tests/react` | `useSyncExternalStore` hooks under StrictMode, concurrent/transition updates, provider isolation, selectors, Suspense hydration, per-request SSR isolation, `useAsyncComputed`, 300–1,000 subscribers, unmount leaks |
 | `tests/devtools` | event bus payloads, signal/computed inspectors, action naming, Redux time travel, hydration events, disabled mode |
 | `tests/package` | dual ESM/CJS exports, conditional declarations, shipped files, optional React peer, provenance metadata, cross-entry runtime identity |
 
@@ -57,6 +57,8 @@ bun run test:types:package
 bun run test:size
 bun run test:build
 bun run test:dist
+bun run examples:typecheck
+bun run examples:build
 ```
 
 `test:build` runs `publint --strict`. `test:dist` imports every ESM and CJS

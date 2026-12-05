@@ -40,6 +40,8 @@
     "size": "bun run scripts/size.mjs",
     "size:update": "bun run scripts/size.mjs --update",
     "test:size": "bun run scripts/size.mjs --check",
+    "examples:typecheck": "tsc -p examples/react-vite/tsconfig.json --noEmit && tsc -p examples/vanilla/tsconfig.json --noEmit",
+    "examples:build": "vite build --config examples/react-vite/vite.config.ts && vite build --config examples/vanilla/vite.config.ts",
     "prepublishOnly": "bun test && bun run test:types && bun run build && bun run test:cross-entry && bun run test:build && bun run test:dist && bun run test:types:package && bun run test:size"
   },
   "keywords": [
@@ -67,6 +69,7 @@
     "tinybench": "6.2.5",
     "tsdown": "0.23.8",
     "typescript": "^5.7.3",
+    "vite": "^8.4.1",
     "zustand": "5.1.0"
   },
   "types": "./dist/index.d.ts",

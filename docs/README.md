@@ -10,7 +10,8 @@ If you are new to the project, read in this order:
 4. [Store and persistence](store-and-persistence.md)
 5. [React integration](react.md)
 6. [Devtools](devtools.md)
-7. [API and 0.1.2 migration](migration/0.1.2.md)
+7. [TC39 signals proposal position](signals-proposal.md)
+8. [API and 0.1.2 migration](migration/0.1.2.md)
 
 ## Architecture at a glance
 

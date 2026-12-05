@@ -8,6 +8,7 @@ import {
   effect,
   shallow,
   signal,
+  toPromise,
   untracked,
 } from "super-tiny-signal/core";
 import {
@@ -26,6 +27,7 @@ import { bindAttr, bindText, on } from "super-tiny-signal/dom";
 import { useEffect, useMemo, useState } from "super-tiny-signal/hooks";
 import {
   Provider,
+  useAsyncComputed,
   useHydrateStore,
   useSignalValue,
   useStoreSelector,
@@ -56,6 +58,7 @@ batch(() => {
 action(() => 1)();
 untracked(() => count.peek());
 void asyncComputed(async () => 1);
+void toPromise(count);
 void deepEqual({ a: 1 }, { a: 1 });
 void shallow({ a: 1 }, { a: 1 });
 
@@ -85,6 +88,7 @@ void Provider;
 void useSignalValue;
 void useStoreSelector;
 void useHydrateStore;
+void useAsyncComputed;
 
 const dev: DevtoolsStore<{ count: number }> = devtools(store, { name: "counter" });
 const devBus: DevtoolsBus = getDevtoolsBus();

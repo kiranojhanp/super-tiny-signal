@@ -43,11 +43,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Automatic `hydration:start` / `hydration:finish` events for persisted stores.
   - The root entry does not import devtools; core pays only a null batch-hook
     check when the entry is unused.
+- `asyncComputed(fn, { initialValue, equals, signal })` now receives an
+  `AbortSignal`, aborts superseded runs when dependencies change, and exposes
+  `abort()` and `refresh()` while retaining the last successful value.
+- `useAsyncComputed(fn, options?)` returns `{ value, pending, error, refresh }`,
+  starts after mount, and aborts on unmount.
+- `toPromise(signal | computed | getter)` for one-shot React 19 `use()` reads,
+  without importing React.
+- Per-request SSR tests covering `Provider` + `useHydrateStore`, overlapping
+  requests, non-suspending server snapshots, and the one-time
+  `setDefaultStore()` warning after server rendering begins.
+- `examples/react-vite` and `examples/vanilla`; both typecheck and build in CI.
+- `docs/signals-proposal.md` documents the TC39 proposal position: Stage 1, no
+  API rename, no adapter until the shape stabilizes.
+- `docs/reactivity.md` names `.value` as canonical and documents tuple/callable
+  forms as compatibility helpers.
 - Tests for event shape, action naming, time travel, hydration events, and
   disabled mode.
 - Tests for snapshot identity and direct-write invalidation, per-field watcher
   removal, coalesced notifications, unsubscribe during notification,
   `onSubscriberError` isolation, and batched `Signal.subscribe` delivery.
+- Tests for async-computed abort, supersede, refresh, external cancellation,
+  disposal, initial values, equality, and `toPromise`.
 
 ### Fixed
 

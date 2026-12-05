@@ -2,9 +2,12 @@
 
 Tiny, fast, framework-agnostic signals and stores for TypeScript.
 
-- Signals, computed/async-computed values, effects, batching, and actions.
-- Signal-backed stores with selectors, persistence, and hydration.
-- Optional React adapter with SSR, Suspense, and concurrent-safe hooks.
+- Signals, computed values, effects, batching, and actions.
+- Async computed values with `AbortSignal` cancellation, `abort()`, and
+  `refresh()`.
+- Signal-backed stores with selectors, persistence, and per-request SSR.
+- Optional React adapter with Suspense, `useAsyncComputed`, and concurrent-safe
+  hooks.
 - Optional `super-tiny-signal/devtools` entry with a typed event bus, signal and
   computed inspectors, and Redux DevTools time travel.
 - No runtime dependencies; ESM + CommonJS with TypeScript declarations.
@@ -57,6 +60,17 @@ write((previous) => previous + 1);
 console.log(read());
 ```
 
+## Examples
+
+- [`examples/react-vite`](examples/react-vite) — React + Vite, root signals, and
+  the React adapter.
+- [`examples/vanilla`](examples/vanilla) — Vite, DOM bindings, and no framework.
+
+```bash
+bun run examples:build
+bun run examples:typecheck
+```
+
 ## Entry points
 
 The root entry re-exports the framework-agnostic API. Subpaths keep optional
@@ -90,7 +104,7 @@ minified, with React external. Gzip is the compressed consumer bundle.
 | `super-tiny-signal/persist` | 11.35 kB | 4.32 kB |
 | `super-tiny-signal/dom` | 5.27 kB | 2.26 kB |
 | `super-tiny-signal/hooks` | 8.96 kB | 3.35 kB |
-| `super-tiny-signal/react` | 10.56 kB | 3.96 kB |
+| `super-tiny-signal/react` | 10.57 kB | 3.96 kB |
 | `super-tiny-signal/devtools` | 11.35 kB | 4.21 kB |
 | Zustand vanilla (context) | 0.39 kB | 0.27 kB |
 | Preact Signals core (context) | 4.64 kB | 1.69 kB |
@@ -131,6 +145,7 @@ applicable. See [benchmark methodology and full results](benchmarks/README.md).
 | [React integration](docs/react.md) | Hooks, Provider, selectors, hydration, Suspense, SSR |
 | [Devtools](docs/devtools.md) | Event bus, store middleware, inspectors, Redux DevTools |
 | [Reactivity internals](docs/reactivity.md) | Dependency tracking, versions, batching, disposal |
+| [TC39 signals position](docs/signals-proposal.md) | Proposal status, adapter policy, API stability |
 | [Store and persistence](docs/store-and-persistence.md) | Store lifecycle, subscriptions, adapters, hydration |
 | [API and 0.1.2 migration](docs/migration/0.1.2.md) | Object/tuple API, sync effects, persistence changes |
 | [Architecture overview](docs/README.md) | Module map and package formats |

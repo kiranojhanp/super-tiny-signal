@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
@@ -19,6 +20,11 @@ import {
   type Computed,
   type ComputedOptions,
 } from "../core/computed.js";
+import {
+  asyncComputed,
+  type AsyncComputed,
+  type AsyncComputedOptions,
+} from "../core/asyncComputed.js";
 import { effect } from "../core/effect.js";
 import { createStore } from "../store/createStore.js";
 import { shallow } from "../utils/shallow.js";
@@ -34,6 +40,25 @@ type Readable<T> = Signal<T> | Computed<T> | (() => T);
 const StoreContext = createContext<Store<unknown> | undefined>(undefined);
 
 let defaultStore: Store<unknown> | undefined;
+let renderStarted = false;
+let warnedAboutDefaultStore = false;
+
+function isDevelopment(): boolean {
+  const env = (
+    globalThis as {
+      process?: { env?: Record<string, string | undefined> };
+    }
+  ).process?.env;
+  return env?.NODE_ENV !== "production";
+}
+
+function isServerContext(): boolean {
+  return typeof window === "undefined";
+}
+
+function markRenderStarted(): void {
+  renderStarted = true;
+}
 
 /** The store used by hooks when no Provider/store is supplied. */
 export function getDefaultStore<T = unknown>(): Store<T> {
@@ -43,10 +68,25 @@ export function getDefaultStore<T = unknown>(): Store<T> {
 
 /** Replace the process-wide default store (mainly for tests/SSR bootstrapping). */
 export function setDefaultStore<T>(store: Store<T>): void {
+  if (
+    isServerContext() &&
+    isDevelopment() &&
+    renderStarted &&
+    !warnedAboutDefaultStore
+  ) {
+    warnedAboutDefaultStore = true;
+    console.warn(
+      "[super-tiny-signal] setDefaultStore() was called after server rendering " +
+        "began. The default store is process-wide and can leak state between " +
+        "requests. Use <Provider store={...}> or pass an explicit store to hooks " +
+        "for SSR."
+    );
+  }
   defaultStore = store as Store<unknown>;
 }
 
 export function useStore<T = unknown>(options?: { store?: Store<T> }): Store<T> {
+  markRenderStarted();
   const fromContext = useContext(StoreContext) as Store<T> | undefined;
   return options?.store ?? fromContext ?? getDefaultStore<T>();
 }
@@ -62,6 +102,7 @@ export function Provider<T>({
   store?: Store<T>;
   children?: ReactNode;
 }) {
+  markRenderStarted();
   const fallback = useRef<Store<T> | null>(null);
   if (fallback.current === null) {
     fallback.current = createStore(() => ({})) as Store<T>;
@@ -140,6 +181,66 @@ export function useComputedValue<T>(
   options?: ComputedOptions<T>
 ): T {
   return useSignalValue(useComputed(compute, options));
+}
+
+export interface UseAsyncComputedResult<T> {
+  value: T | undefined;
+  pending: boolean;
+  error: unknown;
+  refresh: () => void;
+}
+
+/**
+ * Run an async computation for the component lifetime. It starts after mount,
+ * tracks signals read before the first `await`, aborts on unmount, and exposes
+ * the retained last-success value plus pending/error state.
+ */
+export function useAsyncComputed<T>(
+  fn: (signal: AbortSignal) => T | PromiseLike<T>,
+  options?: AsyncComputedOptions<T>
+): UseAsyncComputedResult<T> {
+  const fnRef = useLatest(fn);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const asyncRef = useRef<AsyncComputed<T> | null>(null);
+  const [snapshot, setSnapshot] = useState(() => ({
+    value: options?.initialValue,
+    pending: false,
+    error: undefined as unknown,
+  }));
+
+  useEffect(() => {
+    const asyncValue = asyncComputed(
+      (signal) => fnRef.current(signal),
+      optionsRef.current
+    );
+    asyncRef.current = asyncValue;
+
+    const stop = effect(() => {
+      const value = asyncValue.value;
+      const pending = asyncValue.pending.value;
+      const error = asyncValue.error.value;
+      setSnapshot((previous) =>
+        Object.is(previous.value, value) &&
+        previous.pending === pending &&
+        Object.is(previous.error, error)
+          ? previous
+          : { value, pending, error }
+      );
+    });
+
+    return () => {
+      stop();
+      asyncValue.dispose();
+      if (asyncRef.current === asyncValue) asyncRef.current = null;
+    };
+  }, []);
+
+  const refresh = useCallback(() => {
+    asyncRef.current?.refresh();
+  }, []);
+
+  return { ...snapshot, refresh };
 }
 
 /** Stable setter for a signal. Accepts a value or an updater. */

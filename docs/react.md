@@ -14,6 +14,7 @@ import {
   useSignalState,
   useComputed,
   useComputedValue,
+  useAsyncComputed,
   useSignalEffect,
   useSignalCallback,
   useStore,
@@ -66,11 +67,65 @@ function Counter() {
 | `useSignalState(signal)` | `[value, setValue]`. |
 | `useComputed(compute, options?)` | Create a component-stable `Computed`. |
 | `useComputedValue(compute, options?)` | Read a computed directly. |
+| `useAsyncComputed(fn, options?)` | Async value with `{ value, pending, error, refresh }`. |
 | `useSignalEffect(fn)` | Run a reactive effect after mount; disposed on unmount. |
 | `useSignalCallback(signal, callback)` | Stable imperative `get`/`set` callback. |
 
 `useSignalEffect` starts after mount, so it is not run during server rendering.
 The effect is disposed on unmount.
+
+## Async values
+
+`useAsyncComputed` starts after mount, passes an `AbortSignal` to `fn`, aborts on
+unmount, and retains the last successful value while a newer run is pending or
+after a failure:
+
+```tsx
+import { signal } from "super-tiny-signal";
+import { useAsyncComputed } from "super-tiny-signal/react";
+
+const userId = signal(1);
+
+function User() {
+  const { value, pending, error, refresh } = useAsyncComputed(
+    async (signal) => {
+      const id = userId.value;
+      const response = await fetch(`/api/users/${id}`, { signal });
+      return response.json() as Promise<{ name: string }>;
+    },
+    { initialValue: undefined }
+  );
+
+  if (error) return <button onClick={refresh}>Retry</button>;
+  if (pending && value === undefined) return <p>Loading…</p>;
+  return <p>{value?.name}</p>;
+}
+```
+
+The hook tracks signals read before the first `await`. Options are mount-time:
+`initialValue`, `equals`, and an external `signal` for cancellation.
+
+### React 19 `use` and `toPromise`
+
+`toPromise(source)` turns a signal, computed, or getter into a promise for a
+one-shot React 19 `use()` read:
+
+```tsx
+import { use } from "react";
+import { computed, toPromise } from "super-tiny-signal";
+
+const greeting = computed(() => `Hello ${name.value}`);
+
+function Greeting() {
+  const text = use(toPromise(greeting));
+  return <p>{text}</p>;
+}
+```
+
+`toPromise` is a plain promise helper and does not import React, so React 18
+consumers are unaffected. It is a one-shot read: use `useSignalValue` when the
+component must re-render on changes. For async values, prefer `useAsyncComputed`
+over suspending on a promise that can change.
 
 ## Store hooks
 
@@ -176,16 +231,67 @@ function Dashboard() {
 Without persistence, the store is considered hydrated immediately. The
 hydration promise is cached per store so concurrent Suspense retries share it.
 
-## SSR
+## SSR and per-request stores
 
-`useSignalValue` and store hooks provide server snapshots, so `renderToString`
-works. Use `useHydrateStore` to seed a store from server data before children
-read it. It applies once per store instance; pass
-`{ dangerouslyForceHydrate: true }` only when you intentionally want to reapply.
+Server rendering must not share a mutable store between requests. Create one
+store per request, pass it through `Provider`, and seed it with
+`useHydrateStore` before children read it:
 
 ```tsx
-useHydrateStore(serverSnapshot, store);
+// server.tsx
+import { renderToString } from "react-dom/server";
+import { createStore } from "super-tiny-signal";
+import {
+  Provider,
+  useHydrateStore,
+  useStoreValue,
+} from "super-tiny-signal/react";
+
+function renderRequest(snapshot: { count: number }) {
+  const store = createStore(() => ({ count: 0 }));
+
+  function App() {
+    useHydrateStore(snapshot, store);
+    const state = useStoreValue(store);
+    return <span>{state.count}</span>;
+  }
+
+  return renderToString(
+    <Provider store={store}>
+      <App />
+    </Provider>
+  );
+}
 ```
+
+Two overlapping requests get different store objects, so hydrating one cannot
+change the other. This is covered by
+`tests/react/ssr-server.test.ts`, which also runs without a browser global.
+
+`Provider` is the SSR path. `setDefaultStore` is process-wide; in development it
+warns once if called after server rendering has begun, because that can leak
+state between requests:
+
+```ts
+// Avoid on the server:
+setDefaultStore(createStore(() => ({ count: 0 })));
+```
+
+`useHydrateStore` applies once per store instance. Pass
+`{ dangerouslyForceHydrate: true }` only when you intentionally want to reapply.
+
+`useSignalValue` and store hooks provide server snapshots, so `renderToString`
+works without hydration. `useStoreValue(store, { suspend: true })` only suspends
+in the browser (`window` is present); on the server it renders the current
+snapshot immediately. Without persistence, `store.hydrated` is considered
+resolved.
+
+For Next.js App Router, create the store per request in a server component,
+wrap the subtree in `Provider`, and hydrate from server data. The React entry
+already carries the `"use client"` boundary. A Next example is intentionally not
+shipped because it would add a heavy framework dependency; the
+[`examples/react-vite`](../examples/react-vite) app shows the client wiring and
+[`examples/vanilla`](../examples/vanilla) shows the DOM bindings.
 
 ## Concurrency and cleanup
 
@@ -194,5 +300,9 @@ useHydrateStore(serverSnapshot, store);
 - Snapshots are cached, so concurrent renders never observe partially applied
   state.
 - Effects created by `useSignalEffect` are disposed with the component.
+- `useAsyncComputed` aborts its in-flight run and disposes its tracking effect on
+  unmount.
 - `useStoreValue` and `useStoreSelector` handle a changed store prop by
   resubscribing and refreshing their snapshots.
+- On the server, create a store per request and pass it through `Provider`; do
+  not rely on the process-wide default store.

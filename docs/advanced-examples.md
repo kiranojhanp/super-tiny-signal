@@ -189,30 +189,49 @@ export function App() {
 }
 ```
 
-`useStoreHydration(store)` is the non-suspending alternative.
+`useStoreHydration(store)` is the non-suspending alternative. The `suspend`
+option is client-only: during SSR it renders the current snapshot instead of
+throwing a promise.
 
-## SSR store seeding
+## SSR per-request stores
 
-`useHydrateStore` applies a server snapshot once per store instance. It runs
-before child hooks read the store, making it suitable for streaming or
-`renderToString` setups.
+Create the store inside the request, pass it through `Provider`, and seed it with
+`useHydrateStore`. Never share a store between server requests.
 
 ```tsx
+import { renderToString } from "react-dom/server";
 import { createStore } from "super-tiny-signal";
-import { useHydrateStore, useStoreValue } from "super-tiny-signal/react";
+import {
+  Provider,
+  useHydrateStore,
+  useStoreValue,
+} from "super-tiny-signal/react";
 
-const store = createStore(() => ({ count: 0 }));
+function renderRequest(snapshot: { count: number }) {
+  const store = createStore(() => ({ count: 0 }));
 
-function App({ snapshot }: { snapshot: { count: number } }) {
-  useHydrateStore(snapshot, store);
-  return <Counter />;
-}
+  function App() {
+    useHydrateStore(snapshot, store);
+    return <Counter />;
+  }
 
-function Counter() {
-  const state = useStoreValue(store);
-  return <span>{state.count}</span>;
+  function Counter() {
+    const state = useStoreValue(store);
+    return <span>{state.count}</span>;
+  }
+
+  return renderToString(
+    <Provider store={store}>
+      <App />
+    </Provider>
+  );
 }
 ```
+
+Two overlapping requests hold independent stores, so hydration cannot leak
+across them. `setDefaultStore` is process-wide and warns in development if it is
+called after server rendering begins; use `Provider` instead. See
+[React SSR](react.md#ssr-and-per-request-stores) for the full guidance.
 
 ## Vanilla DOM bindings
 

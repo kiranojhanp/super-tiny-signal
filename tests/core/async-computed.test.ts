@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { signal } from "../../src/core/signal.js";
+import { computed, toPromise } from "../../src/core/computed.js";
 import { asyncComputed } from "../../src/core/asyncComputed.js";
 import { flushEffects } from "../../src/core/effect.js";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("asyncComputed", () => {
   test("resolves synchronous values", () => {
@@ -127,5 +129,158 @@ describe("asyncComputed", () => {
     expect(asyncValue.failed.value).toBe(true);
     expect((asyncValue.error.value as Error).message).toBe("sync boom");
     expect(asyncValue.settled.value).toBe(true);
+  });
+});
+
+describe("asyncComputed lifecycle", () => {
+  test("aborts the previous run when a dependency changes", async () => {
+    const source = signal(0);
+    const aborted: number[] = [];
+
+    const asyncValue = asyncComputed((signal) => {
+      const run = source.value;
+      return new Promise<string>((resolve) => {
+        const timer = setTimeout(() => resolve(`value:${run}`), 20);
+        signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            aborted.push(run);
+            resolve(`aborted:${run}`);
+          },
+          { once: true }
+        );
+      });
+    });
+
+    source.value = 1;
+    await delay(40);
+
+    expect(aborted).toEqual([0]);
+    expect(asyncValue.value).toBe("value:1");
+    expect(asyncValue.pending.value).toBe(false);
+  });
+
+  test("abort() cancels the in-flight run and retains the last value", async () => {
+    let release: ((value: string) => void) | undefined;
+
+    const asyncValue = asyncComputed(
+      (signal) =>
+        new Promise<string>((resolve) => {
+          release = resolve;
+          signal.addEventListener("abort", () => {});
+        }),
+      { initialValue: "initial" }
+    );
+
+    expect(asyncValue.value).toBe("initial");
+    expect(asyncValue.pending.value).toBe(true);
+
+    asyncValue.abort();
+    expect(asyncValue.pending.value).toBe(false);
+
+    release?.("late");
+    await tick();
+    expect(asyncValue.value).toBe("initial");
+  });
+
+  test("refresh() starts a fresh run without a dependency change", () => {
+    let runs = 0;
+    const source = signal(2);
+    const asyncValue = asyncComputed(() => {
+      runs++;
+      return source.value * 2;
+    });
+
+    expect(asyncValue.value).toBe(4);
+    expect(runs).toBe(1);
+
+    asyncValue.refresh();
+    expect(runs).toBe(2);
+    expect(asyncValue.value).toBe(4);
+
+    source.value = 3;
+    expect(runs).toBe(3);
+    expect(asyncValue.value).toBe(6);
+  });
+
+  test("supports initialValue and custom equals", async () => {
+    const source = signal(1);
+    const asyncValue = asyncComputed(() => source.value, {
+      initialValue: 0,
+      equals: (a, b) => a % 2 === b % 2,
+    });
+    let notifications = 0;
+    const stop = asyncValue.subscribe(() => notifications++);
+
+    expect(asyncValue.value).toBe(1);
+    expect(notifications).toBe(1); // immediate subscribe call
+
+    source.value = 3; // same parity
+    expect(notifications).toBe(1);
+
+    source.value = 4;
+    expect(notifications).toBe(2);
+    stop();
+  });
+
+  test("an external signal cancels and disposes the computation", () => {
+    const external = new AbortController();
+    let aborted = false;
+
+    const asyncValue = asyncComputed(
+      (signal) =>
+        new Promise<string>(() => {
+          signal.addEventListener("abort", () => {
+            aborted = true;
+          });
+        }),
+      { signal: external.signal }
+    );
+
+    expect(asyncValue.pending.value).toBe(true);
+    external.abort();
+    expect(aborted).toBe(true);
+    expect(asyncValue.pending.value).toBe(false);
+
+    // Disposed: refresh must not restart tracking.
+    asyncValue.refresh();
+    expect(asyncValue.pending.value).toBe(false);
+  });
+
+  test("dispose() aborts the current run", () => {
+    let aborted = false;
+
+    const asyncValue = asyncComputed(
+      (signal) =>
+        new Promise<string>(() => {
+          signal.addEventListener("abort", () => {
+            aborted = true;
+          });
+        })
+    );
+
+    asyncValue.dispose();
+    expect(aborted).toBe(true);
+    expect(asyncValue.pending.value).toBe(false);
+  });
+});
+
+describe("toPromise", () => {
+  test("reads signals, computes, and getters", async () => {
+    const source = signal(2);
+    const doubled = computed(() => source.value * 2);
+
+    await expect(toPromise(source)).resolves.toBe(2);
+    await expect(toPromise(doubled)).resolves.toBe(4);
+    await expect(toPromise(() => 7)).resolves.toBe(7);
+  });
+
+  test("surfaces computed errors as rejections", async () => {
+    const failing = computed<number>(() => {
+      throw new Error("nope");
+    });
+
+    await expect(toPromise(failing)).rejects.toThrow("nope");
   });
 });

@@ -41,6 +41,12 @@ jobs:
       - name: Cross-entry runtime identity
         run: bun run test:cross-entry
 
+      - name: Examples typecheck
+        run: bun run examples:typecheck
+
+      - name: Examples build
+        run: bun run examples:build
+
       - name: Package consumer types
         run: bun run test:types:package
 

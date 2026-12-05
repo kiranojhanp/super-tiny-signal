@@ -145,3 +145,19 @@ export function derived<T>(
   const memo = computed(computeFn, options);
   return () => memo.value;
 }
+
+/**
+ * Read a signal, computed, or getter into a promise. Useful with React 19's
+ * `use()` for a one-shot read. For live updates use the React hooks instead.
+ */
+export function toPromise<T>(
+  source: { value: T } | (() => T)
+): Promise<T> {
+  try {
+    return Promise.resolve(
+      typeof source === "function" ? source() : source.value
+    );
+  } catch (error) {
+    return Promise.reject(error);
+  }
+}

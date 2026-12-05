@@ -66,6 +66,32 @@ user.value = { id: 1, name: "Grace" }; // no write; ids match
 - `flushEffects()` is an internal scheduler helper. There is no public promise
   to await for normal effect delivery because effects are synchronous.
 
+## API shape: `.value` is canonical
+
+New code should use the object accessors:
+
+```ts
+const count = signal(0);
+const doubled = computed(() => count.value * 2);
+
+count.value = 1;
+console.log(doubled.value);
+```
+
+Two compatibility forms remain from earlier 0.1.x releases:
+
+- Tuple signals: `const [read, write] = signal(0); read(); write(1)`.
+- Callable derived values: `const read = derived(() => count.value * 2); read()`.
+
+The framework-agnostic hooks in `super-tiny-signal/hooks` also return callable
+getters (`useMemo` returns `() => T`, `useState` returns `[get, set]`). These
+forms are supported and documented, but `.value` is the canonical API because it
+is directly typed, has no extra call layer, and makes reads versus writes
+obvious. Tuple/callable forms allocate a wrapper and are best treated as
+compatibility helpers rather than the primary surface. The root entry still
+re-exports the hooks for compatibility; prefer `super-tiny-signal/hooks` for new
+framework-agnostic code.
+
 `untracked(fn)` runs a callback without recording dependencies. `action(fn)`
 wraps a function so its writes are batched and its reads are untracked.
 
@@ -108,19 +134,46 @@ flowchart LR
 
 ## Async computed
 
-`asyncComputed(fn)` returns a signal-like value with lifecycle signals:
+`asyncComputed(fn, options?)` returns a signal-like value with lifecycle
+signals. `fn` receives an `AbortSignal` that is aborted when the run is
+superseded, manually aborted, or disposed.
 
-- `value` — the last successful value, or `undefined` before the first success.
-- `pending` — true while a promise is in flight.
+```ts
+const user = asyncComputed(
+  async (signal) => {
+    const id = userId.value; // tracked before the first await
+    const response = await fetch(`/api/users/${id}`, { signal });
+    return response.json();
+  },
+  {
+    initialValue: undefined,
+    equals: (a, b) => a?.id === b?.id,
+    // Optional external cancellation:
+    signal: requestController.signal,
+  }
+);
+```
+
+Lifecycle:
+
+- `value` — the retained last successful value, or `initialValue` before the
+  first success.
+- `pending` — true while the latest promise is in flight.
 - `settled` — true after the first settlement.
 - `failed` / `error` — latest failure state; `error` clears on success.
-- `dispose()` — stop tracking dependencies and ignore in-flight results.
+- `abort()` — abort the in-flight run, keep the last successful value, and leave
+  dependency tracking active for a later change or `refresh()`.
+- `refresh()` — start a fresh run even when no tracked dependency changed.
+- `dispose()` — stop tracking, abort the current run, and ignore late results.
 
 Dependencies read before the first `await` are tracked. Async reads after an
 await cannot be tracked, so read reactive inputs before awaiting.
 
-A newer dependency change supersedes an older in-flight run. Results from stale
-runs are ignored.
+A dependency change aborts the previous run through its `AbortSignal` and
+supersedes it. Results and rejections from stale runs are ignored, so an
+`AbortError` from a superseded fetch does not overwrite the current value or set
+`failed`. Values are only replaced by a successful latest run; failures retain
+the last success.
 
 ## Stores and batching boundary
 

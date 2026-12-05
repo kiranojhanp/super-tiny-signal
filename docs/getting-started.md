@@ -159,28 +159,38 @@ import { signal, asyncComputed } from "super-tiny-signal";
 
 const userId = signal(1);
 
-const user = asyncComputed(async () => {
-  const id = userId.value; // tracked before the first await
-  const response = await fetch(`/api/users/${id}`);
-  return response.json();
-});
+const user = asyncComputed(
+  async (signal) => {
+    const id = userId.value; // tracked before the first await
+    const response = await fetch(`/api/users/${id}`, { signal });
+    return response.json();
+  },
+  { initialValue: undefined }
+);
 
-console.log(user.value);       // last successful value or undefined
+console.log(user.value);       // last successful value or initialValue
 console.log(user.pending.value);
 console.log(user.settled.value);
 console.log(user.failed.value);
 console.log(user.error.value);
+
+user.abort();                  // cancel the in-flight run
+user.refresh();                // start a new run without a dependency change
 ```
 
-Only reads before the first `await` can be tracked. Call `user.dispose()` to stop
-tracking and ignore results from an in-flight run.
+Only reads before the first `await` can be tracked. A dependency change aborts
+the previous run through its `AbortSignal`; stale results are ignored and the
+last successful value is retained. Options are `initialValue`, `equals`, and an
+external `signal`. Call `user.dispose()` to stop tracking entirely.
 
 ## Framework-agnostic hooks
 
-These helpers mirror familiar hook names without requiring a framework:
+These helpers mirror familiar hook names without requiring a framework. Import
+them from `super-tiny-signal/hooks` for new code; the root aliases remain for
+compatibility:
 
 ```ts
-import { useState, useMemo, useEffect } from "super-tiny-signal";
+import { useState, useMemo, useEffect } from "super-tiny-signal/hooks";
 
 const [count, setCount] = useState(0);
 const doubled = useMemo(() => count() * 2);
@@ -192,6 +202,10 @@ const stop = useEffect(() => {
 setCount((previous) => previous + 1);
 stop();
 ```
+
+The canonical signal API is `.value`; tuple destructuring and callable getters
+are compatibility forms. See
+[API shape and compatibility](reactivity.md#api-shape-value-is-canonical).
 
 ## Vanilla DOM helpers
 
