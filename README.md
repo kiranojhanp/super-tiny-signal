@@ -115,6 +115,10 @@ and the listener path used by stores. Sizes are for representative imports, not
 the whole namespace. A committed baseline (`size-baseline.json`) fails CI if any
 entry grows more than 5%.
 
+The published tarball is about **68 kB packed / 211 kB unpacked**. Source maps
+are not shipped; `bun run build:debug` produces a local build with maps when you
+need to step through the library.
+
 ## Benchmark
 
 Direct API comparison with Tinybench on Bun 1.2.19, macOS arm64. p50 latency

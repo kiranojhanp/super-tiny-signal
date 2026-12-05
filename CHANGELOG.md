@@ -88,6 +88,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which bundles a representative consumer for every entry with `Bun.build` and
   fails CI when minified or gzip bytes grow more than 5%. `bun run size` prints
   the table; `bun run size:update` refreshes the baseline.
+- Source maps are no longer published. The tarball drops from ~141 kB to ~68 kB
+  packed (~538 kB to ~211 kB unpacked) with no consumer-bundle change. Use
+  `bun run build:debug` for a local build with maps.
 - Added a consumer typecheck against the built declarations
   (`bun run test:types:package`) and extended dist verification to every ESM/CJS
   entry with export-name parity.

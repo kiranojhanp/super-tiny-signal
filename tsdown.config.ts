@@ -15,7 +15,7 @@ export default defineConfig({
   format: ["esm", "cjs"],
   dts: true,
   minify: true,
-  sourcemap: true,
+  sourcemap: process.env.SOURCEMAP === "true",
   clean: true,
   target: "esnext",
   platform: "neutral",

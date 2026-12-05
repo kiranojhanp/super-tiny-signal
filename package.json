@@ -23,6 +23,7 @@
   "type": "module",
   "scripts": {
     "build": "tsdown && node scripts/postbuild.mjs",
+    "build:debug": "SOURCEMAP=true bun run build",
     "test": "bun test",
     "test:watch": "bun test --watch",
     "test:reliability": "bun test tests/reliability",

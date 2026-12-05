@@ -87,9 +87,10 @@ The published package contains:
 - `docs/`, `LICENSE`, `SECURITY.md`, and `CONTRIBUTING.md`
 
 The build uses **tsdown**, which is Rolldown-based. It emits ESM (`.js`) and CJS
-(`.cjs`) with code splitting, minification, source maps, and per-condition
-declarations. The React entry preserves the `"use client"` directive in its
-built output.
+(`.cjs`) with code splitting, minification, and per-condition declarations. The
+published build omits source maps to keep the tarball small; run
+`bun run build:debug` for a local build with maps. The React entry preserves the
+`"use client"` directive in its built output.
 
 CI runs the test suite, typecheck, build, cross-entry runtime check, a consumer
 typecheck against the built declarations, the size budget, `publint --strict`,
