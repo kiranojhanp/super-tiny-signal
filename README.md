@@ -2,25 +2,35 @@
 
 # super-tiny-signal
 
-**One reactive graph for signals, computed values, and stores.**
-
-Framework-agnostic TypeScript. Optional React, persistence, and devtools.
+**Simple state management for TypeScript.**
 
 [![npm version](https://img.shields.io/npm/v/super-tiny-signal.svg?style=flat)](https://www.npmjs.com/package/super-tiny-signal)
 [![CI](https://github.com/kiranojhanp/super-tiny-signal/actions/workflows/ci.yml/badge.svg)](https://github.com/kiranojhanp/super-tiny-signal/actions/workflows/ci.yml)
 [![types included](https://img.shields.io/badge/types-included-3178c6?style=flat)](https://www.npmjs.com/package/super-tiny-signal)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
 
-[Start with a signal](#start-with-a-signal) · [React](#use-it-in-react) · [Stores](#add-a-store) · [Documentation](docs/README.md) · [Benchmarks](benchmarks/README.md)
+[Quick start](#quick-start) · [React](#react) · [Stores](#stores) · [Compare](#how-it-compares) · [Documentation](docs/README.md) · [Benchmarks](benchmarks/README.md)
 
 </div>
 
 ---
 
-A small, fast reactive state layer for TypeScript. Signals, computed values,
-effects, and stores share one graph. Start with one signal; add a store, React
-bindings, persistence, or devtools without changing the model. No runtime
-dependencies.
+A small TypeScript library for managing app state. Create a value, and anything that uses it updates automatically when it changes. Start with a single signal, then add stores, React hooks, persistence, or devtools only when you need them. Zero dependencies.
+
+```ts
+const count = signal(0);
+effect(() => console.log(count.value)); // logs 0
+count.value = 1;                        // logs 1
+```
+
+## Why use it?
+
+- **Everything works together.** Signals, computed values, effects, and stores all run on the same system. A signal you create with the basic API works directly with the React hooks, with no conversion step.
+- **Only what changed updates.** In React, you can subscribe a component to a single store field with `useSignalValue(store.field)`. Components that don't use that field are left alone.
+- **Stores without a second way of thinking.** Selectors, persistence, hydration, SSR, and devtools all build on the same signal-backed fields, so there's nothing new to learn.
+- **Only ship what you use.** The core doesn't depend on React. Stores, persistence, DOM helpers, hooks, React, and devtools are separate imports, so you only bundle the parts you import.
+- **Numbers you can check.** Benchmarks use each library's own API, publish how they were run, and call a tie a tie.
+- **No runtime dependencies.** Ships as both ESM and CommonJS, with TypeScript types for each.
 
 ## Install
 
@@ -28,15 +38,21 @@ dependencies.
 npm install super-tiny-signal
 ```
 
-Install React only if you use the adapter:
+Only install React if you want the React adapter:
 
 ```bash
 npm install react react-dom
 ```
 
-Node.js 18+ and modern browsers.
+Works with Node.js 18+ and modern browsers.
 
-## Start with a signal
+## Quick start
+
+Everything starts with the `.value` API:
+
+- `signal()` holds a value.
+- `computed()` creates a read-only value calculated from other signals. It only recalculates when it's read after a dependency has changed.
+- `effect()` runs a function now, and runs it again whenever a signal it reads changes. It returns a function you call to stop it.
 
 ```ts
 import { signal, computed, effect } from "super-tiny-signal";
@@ -48,14 +64,15 @@ const stop = effect(() => {
   console.log(`count=${count.value} doubled=${doubled.value}`);
 });
 
-count.value = 1;
-stop();
+count.value = 1; // logs: count=1 doubled=2
+stop();          // the effect no longer runs
 ```
 
-`.value` is the canonical read/write API. `computed()` is lazy; `effect()`
-reruns when a dependency changes.
+For how dependencies are tracked, how updates are batched, and how to clean up, see [reactivity internals](docs/reactivity.md).
 
-## Use it in React
+## React
+
+Use a signal in a component with `useSignalValue` (to read it) and `useSetSignal` (to change it):
 
 ```tsx
 import { signal } from "super-tiny-signal";
@@ -75,11 +92,20 @@ function Counter() {
 }
 ```
 
-For one store field, use `useSignalValue(store.count)` so only that component
-updates. Use `useStoreSelector` for derived slices and `Provider` for
-request-scoped stores. See the [React guide](docs/react.md).
+If you only need one field from a store, subscribe to that field directly. The component re-renders only when that field changes:
 
-## Add a store
+```tsx
+function Count() {
+  const count = useSignalValue(store.count);
+  return <span>{count}</span>;
+}
+```
+
+Use `useStoreSelector` when you need a value built from several fields. Use `Provider` when each request needs its own store, such as in server rendering. See [React integration](docs/react.md).
+
+## Stores
+
+A store groups related state and the functions that change it:
 
 ```ts
 import { createStore } from "super-tiny-signal";
@@ -91,51 +117,209 @@ const store = createStore((set, get) => ({
 
 store.increment();
 store.setState({ count: 10 });
+
+console.log(store.getState());        // { count: 10, increment }
+console.log(store.getInitialState()); // { count: 0, increment }
 ```
 
-Stores add selectors, persistence, hydration, SSR, and per-field subscriptions
-to the same signal graph. See [store and persistence](docs/store-and-persistence.md).
+Stores also support selectors, persistence, hydration, server-side rendering, and subscribing to a single field. See [Store and persistence](docs/store-and-persistence.md).
 
-## Why this library?
+## Async values
 
-- **One graph, not two systems.** Signals, computed values, effects, and stores
-  share one runtime, so a signal from the root entry works in React hooks.
-- **Update only what changed.** Read a signal directly, or subscribe a component
-  to one store field so unrelated components stay idle.
-- **Install only the layers you use.** Core has no React dependency; store,
-  persistence, DOM, hooks, React, and devtools are separate entries.
-- **No runtime dependencies.** ESM and CommonJS with per-condition types.
+`asyncComputed` is a computed value that fetches data. It handles the awkward parts for you:
 
-## Entry points
+- It re-runs when the signals it read change.
+- It cancels the old request (through `AbortSignal`) when a newer one starts.
+- It keeps showing the last successful value while the new one loads.
 
-Start with the root entry, or import only the layer you need: `core`, `store`,
-`persist`, `dom`, `hooks`, `react`, and `devtools`. See
-[architecture and packaging](docs/architecture.md).
+```ts
+import { asyncComputed, signal } from "super-tiny-signal";
 
-## Numbers
+const userId = signal(1);
 
-Core is **3.99 kB gzip**; `bun run size` prints every entry. In the native
-benchmark, 1M signal writes + reads take **1.13 ms**, and 1,000 listeners
-receiving 100 writes each take **0.67 ms**. See
-[methodology and full results](benchmarks/README.md).
+const user = asyncComputed(async (abortSignal) => {
+  const id = userId.value; // read signals BEFORE the first await so they're tracked
+  const response = await fetch(`/api/users/${id}`, { signal: abortSignal });
+  return response.json();
+});
+
+user.value;          // last successful value, or initialValue
+user.pending.value;  // true while the latest request is running
+user.error.value;    // the latest error, if any
+
+user.abort();        // cancel the current request
+user.refresh();      // start a new request
+```
+
+> **Heads up:** only signals read before the first `await` are tracked. Signals read after it won't trigger a re-run.
+
+In React, `useAsyncComputed(fn, options?)` returns `{ value, pending, error, refresh }`. See [React async values](docs/react.md#async-values).
+
+## How it compares
+
+Here is the same counter in other popular libraries, so you can see the difference. The code is simplified, so check each library's docs for the latest API.
+
+### Zustand
+
+```tsx
+import { create } from "zustand";
+
+const useStore = create((set) => ({
+  count: 0,
+  increment: () => set((state) => ({ count: state.count + 1 })),
+}));
+
+function Counter() {
+  const count = useStore((state) => state.count);
+  const increment = useStore((state) => state.increment);
+  return <button onClick={increment}>count: {count}</button>;
+}
+```
+
+And the same thing in super-tiny-signal:
+
+```tsx
+import { createStore } from "super-tiny-signal";
+import { useSignalValue } from "super-tiny-signal/react";
+
+const store = createStore((set, get) => ({
+  count: 0,
+  increment: () => set({ count: get().count + 1 }),
+}));
+
+function Counter() {
+  const count = useSignalValue(store.count);
+  return <button onClick={store.increment}>count: {count}</button>;
+}
+```
+
+In Zustand, you tell each component what to read by writing a selector like `(state) => state.count`. Here, every store field is already a signal, so you pass it straight to `useSignalValue`. Zustand also has no built-in computed values or effects. You derive values inside selectors and use `subscribe` for side effects. Here you can use `computed()` and `effect()` on the same fields.
+
+### Preact Signals
+
+```tsx
+import { signal } from "@preact/signals-react";
+import { useSignals } from "@preact/signals-react/runtime";
+
+const count = signal(0);
+
+function Counter() {
+  useSignals(); // or set up their Babel transform instead
+  return <button onClick={() => count.value++}>count: {count.value}</button>;
+}
+```
+
+And in super-tiny-signal:
+
+```tsx
+import { signal } from "super-tiny-signal";
+import { useSignalValue } from "super-tiny-signal/react";
+
+const count = signal(0);
+
+function Counter() {
+  const value = useSignalValue(count);
+  return <button onClick={() => count.value++}>count: {value}</button>;
+}
+```
+
+Preact Signals uses the same `.value` idea. In React, though, it needs either a Babel transform or a `useSignals()` call so components know when to re-render. Here you use a normal hook, so there's no build setup. Preact Signals also doesn't include stores or persistence. Their guide shows you building your own app state out of signals, while here `createStore` and `persist` are ready to use.
+
+### Jotai
+
+```tsx
+import { atom, useAtom } from "jotai";
+
+const countAtom = atom(0);
+const doubledAtom = atom((get) => get(countAtom) * 2);
+
+function Counter() {
+  const [count, setCount] = useAtom(countAtom);
+  return <button onClick={() => setCount((c) => c + 1)}>count: {count}</button>;
+}
+```
+
+And in super-tiny-signal:
+
+```tsx
+import { signal, computed } from "super-tiny-signal";
+import { useSignalValue, useSetSignal } from "super-tiny-signal/react";
+
+const count = signal(0);
+const doubled = computed(() => count.value * 2);
+
+function Counter() {
+  const value = useSignalValue(count);
+  const setValue = useSetSignal(count);
+  return <button onClick={() => setValue((c) => c + 1)}>count: {value}</button>;
+}
+```
+
+A Jotai atom is a recipe. The value itself lives in a store, and you read it through hooks or `get()`. A signal here holds its own value, so `count.value` works anywhere: inside a component, in a plain script, or in a test.
+
+### When another library is the better fit
+
+- **You only need a tiny store.** Zustand's minimal store is 0.27 kB gzipped, versus 3.99 kB for this library's core.
+- **You only need signals, and you use Preact.** Preact Signals core is 1.69 kB gzipped and plugs into Preact directly.
+- **You like building state out of many small atoms.** Jotai is designed for that style.
+
+If you want signals and a store in one package, with React hooks that need no build setup, that is what this library is for.
+
+## Performance
+
+Times are in milliseconds, so lower is better, and the fastest result in each row is in bold. A dash means the library does not provide that primitive or is not part of that comparison. These are micro-benchmarks, so see the [methodology and full results](benchmarks/README.md) before drawing conclusions.
+
+| Test | super-tiny-signal | Preact Signals | Zustand | Jotai | Legend-State |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Read and write a signal (1M times) | **1.13** | 6.17 | - | - | - |
+| 1,000 listeners, 100 writes | **0.67** | 4.29 | 1.07 | 2.67 | 2.90 |
+| 1 listener, 10,000 notifications | 1.03 | **0.54** | 0.63 | 7.44 | 5.61 |
+| Store `setState` (100k partial updates) | **5.76** | - | 7.35 | - | - |
+| Store `getState` (1M reads) | 4.10 | - | **0.32** | - | - |
+| React, broad store selector (1,000 components, 100 updates) | 47.44 | - | **45.88** | - | - |
+| React, single-field subscription (1,000 components, 100 updates) | 26.77 | - | - | **24.39** | 28.28 |
+| Chain of computed values (100 deep, run 2,000 times) | **4.65** | 7.36 | - | 236.55 | 423.38 |
+
+## Examples
+
+- [`examples/react-vite`](examples/react-vite): React and Vite, using signals and the React adapter.
+- [`examples/vanilla`](examples/vanilla): Vite and the DOM helpers, with no framework.
+
+```bash
+bun run examples:build
+bun run examples:typecheck
+```
 
 ## Documentation
 
-- [Documentation](docs/README.md) · [Getting started](docs/getting-started.md)
-- [React](docs/react.md) · [Stores and persistence](docs/store-and-persistence.md)
-- [Benchmarks](benchmarks/README.md) · [Tests](tests/README.md)
-- [Examples](examples) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+| Guide | What it covers |
+| --- | --- |
+| [Documentation home](docs/README.md) | Start here: guides, recipes, project links |
+| [Getting started](docs/getting-started.md) | Installation, core API, stores, persistence |
+| [React integration](docs/react.md) | Hooks, Provider, selectors, async values, SSR, Suspense |
+| [Store and persistence](docs/store-and-persistence.md) | Store lifecycle, subscriptions, storage adapters, hydration |
+| [Devtools](docs/devtools.md) | Event bus, middleware, inspectors, Redux DevTools |
+| [Reactivity internals](docs/reactivity.md) | How dependencies are tracked, versions, batching, cleanup |
+| [Architecture and packaging](docs/architecture.md) | Module map, entry points, shared runtime, size budget |
+| [TC39 signals position](docs/signals-proposal.md) | Where this stands relative to the proposed JavaScript standard |
+| [Advanced examples](docs/advanced-examples.md) | Async state, saved settings, SSR, DOM, selectors |
+| [Benchmarks](benchmarks/README.md) | How they were run, full results, and charts |
+| [Tests](tests/README.md) | Reliability, security, performance, React, and package tests |
+
+## Contributing
+
+Contributions are welcome. To work on the library, clone the repository, install its dependencies, and run the test suite before you open a pull request. The [tests guide](tests/README.md) explains what each group of tests covers, and the [architecture guide](docs/architecture.md) shows how the code is organized.
 
 ## Credits & license
 
-This project is MIT licensed. API design and behavior were informed by:
+Released under the MIT license. The API design and behavior were shaped by these projects:
 
-- [Reflex](https://github.com/volynetstyle/reflex-quant) — versioned linked-graph reactive engine
-- [Preact Signals](https://github.com/preactjs/signals) — async-computed and effect lifecycle patterns
-- [Jotai](https://github.com/pmndrs/jotai) — provider/store context, hydration, selectors, SSR
-- [Zustand](https://github.com/pmndrs/zustand) — persistence lifecycle, selectors, shallow equality
-- [Legend-State](https://github.com/LegendApp/legend-state) — IndexedDB lifecycle, async values, fine-grained React subscriptions
-- [TanStack Store](https://github.com/TanStack/store) — packaging and release checks
+- [Reflex](https://github.com/volynetstyle/reflex-quant): graph-based reactive engine that tracks versions
+- [Preact Signals](https://github.com/preactjs/signals): how async computed values and effects are managed
+- [Jotai](https://github.com/pmndrs/jotai): provider and store context, hydration, selectors, SSR
+- [Zustand](https://github.com/pmndrs/zustand): how persistence works, selectors, shallow equality
+- [Legend-State](https://github.com/LegendApp/legend-state): IndexedDB handling, async values, fine-grained React subscriptions
+- [TanStack Store](https://github.com/TanStack/store): packaging and release checks
 
 <details>
 <summary>Third-party MIT license notices</summary>
