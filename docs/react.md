@@ -1,43 +1,20 @@
 # React integration
 
-Import the adapter from the React subpath so React stays an optional peer:
+This guide shows how to read and write signals in React, use store hooks, and
+handle async values, hydration, and server rendering. The adapter is optional.
+
+Import it from the React subpath:
 
 ```tsx
-import {
-  Provider,
-  SignalProvider,
-  getDefaultStore,
-  setDefaultStore,
-  useSignal,
-  useSignalValue,
-  useSetSignal,
-  useSignalState,
-  useComputed,
-  useComputedValue,
-  useAsyncComputed,
-  useSignalEffect,
-  useSignalCallback,
-  useStore,
-  useStoreValue,
-  useSetState,
-  useStoreState,
-  useShallow,
-  useStoreSelector,
-  useStoreHydration,
-  useStoreCallback,
-  useHydrateStore,
-} from "super-tiny-signal/react";
+import { signal } from "super-tiny-signal";
+import { useSignalValue, useSetSignal } from "super-tiny-signal/react";
 ```
 
-The adapter uses `useSyncExternalStore`, cached snapshots, and cached
-observations. It is StrictMode-safe, concurrent-safe (no torn snapshots), and
-SSR-safe (`getServerSnapshot` is provided). React 18+ is required.
+React 18+ is required. The adapter uses React's external-store API, caches
+snapshots, and works with StrictMode, concurrent rendering, and SSR.
 
-The React subpath and the root entry share one runtime module instance. Importing
-`signal` from `super-tiny-signal` and `useSignalValue` from
-`super-tiny-signal/react` is supported and recommended; there is no need to
-import signals from the React subpath. See
-[architecture and packaging](architecture.md#one-runtime-across-entry-points).
+Signals from `super-tiny-signal` work directly with hooks from
+`super-tiny-signal/react`; both entries share one runtime.
 
 ## Contents
 
@@ -48,8 +25,11 @@ import signals from the React subpath. See
 - [Async hydration and Suspense](#async-hydration-and-suspense)
 - [SSR and per-request stores](#ssr-and-per-request-stores)
 - [Concurrency and cleanup](#concurrency-and-cleanup)
+- [All React exports](#all-react-exports)
 
 ## Signal hooks
+
+These hooks read, set, and create signals inside a component.
 
 ```tsx
 import { signal } from "super-tiny-signal";
@@ -81,14 +61,14 @@ function Counter() {
 | `useSignalEffect(fn)` | Run a reactive effect after mount; disposed on unmount. |
 | `useSignalCallback(signal, callback)` | Stable imperative `get`/`set` callback. |
 
-`useSignalEffect` starts after mount, so it is not run during server rendering.
-The effect is disposed on unmount.
+`useSignalEffect` starts after mount, so it does not run during server rendering.
+It is disposed on unmount.
 
 ## Async values
 
-`useAsyncComputed` starts after mount, passes an `AbortSignal` to `fn`, aborts on
-unmount, and retains the last successful value while a newer run is pending or
-after a failure:
+`useAsyncComputed` starts after mount, passes an `AbortSignal` to your function,
+aborts on unmount, and keeps the last successful value while a newer request is
+pending or after a failure:
 
 ```tsx
 import { signal } from "super-tiny-signal";
@@ -112,13 +92,14 @@ function User() {
 }
 ```
 
-The hook tracks signals read before the first `await`. Options are mount-time:
-`initialValue`, `equals`, and an external `signal` for cancellation.
+Only signals read before the first `await` are tracked. Options are set when
+the hook is created: `initialValue`, `equals`, and an external `signal` for
+cancellation.
 
 ### React 19 `use` and `toPromise`
 
-`toPromise(source)` turns a signal, computed, or getter into a promise for a
-one-shot React 19 `use()` read:
+`toPromise(source)` turns a signal, computed value, or getter into a promise for
+a one-shot React 19 `use()` read:
 
 ```tsx
 import { use } from "react";
@@ -133,9 +114,9 @@ function Greeting() {
 ```
 
 `toPromise` is a plain promise helper and does not import React, so React 18
-consumers are unaffected. It is a one-shot read: use `useSignalValue` when the
-component must re-render on changes. For async values, prefer `useAsyncComputed`
-over suspending on a promise that can change.
+users are unaffected. It is a one-shot read: use `useSignalValue` when the
+component must re-render on changes. For async values, prefer
+`useAsyncComputed` over suspending on a promise that can change.
 
 ## Store hooks
 
@@ -172,8 +153,8 @@ function Counter() {
 | `useHydrateStore(state, store?, options?)` | Seed a store once (SSR-friendly). |
 
 For a single field, subscribe to the field signal directly. This is the
-fine-grained path: only components reading that field re-render, even in a large
-store.
+single-field path: only components reading that field re-render, even in a
+large store.
 
 ```tsx
 import { useSignalValue } from "super-tiny-signal/react";
@@ -185,11 +166,12 @@ function Count() {
 ```
 
 Use `useStoreSelector` for derived slices that combine multiple fields. The
-fine-grained field path is the fastest option for large stores; the selector
-path still fans out through the store notification because a plain state
+single-field path is the fastest option for large stores. The selector path
+still wakes every component that subscribes to the store, because a plain state
 selector cannot know which keys it read.
 
-Selecting an object without causing a render for every new object identity:
+If a selector returns a new object each time, use `useShallow` to avoid a render
+when the contents are equal:
 
 ```tsx
 import { useShallow, useStoreSelector } from "super-tiny-signal/react";
@@ -212,8 +194,8 @@ store without keeping the old subscription.
 
 ## Provider
 
-`Provider` supplies a store through React context. If no `store` is passed, the
-Provider creates one empty store for its subtree. `SignalProvider` is an alias.
+`Provider` supplies a store through React context. If you do not pass a `store`,
+it creates one empty store for its subtree. `SignalProvider` is an alias.
 
 ```tsx
 import { Provider, useStoreValue } from "super-tiny-signal/react";
@@ -227,8 +209,8 @@ function App() {
 }
 ```
 
-Hooks outside a Provider use the process-wide default store. It can be replaced
-for tests or SSR bootstrapping:
+Hooks outside a Provider use the process-wide default store. You can replace it
+for tests or server-side bootstrapping:
 
 ```ts
 import { getDefaultStore, setDefaultStore } from "super-tiny-signal/react";
@@ -242,8 +224,8 @@ Explicit stores and Provider stores take precedence over the default.
 ## Async hydration and Suspense
 
 `persist()` attaches a hydration signal to the store. `useStoreHydration`
-reports it, and `useStoreValue(store, { suspend: true })` can suspend until
-hydration finishes:
+reports whether loading has finished, and
+`useStoreValue(store, { suspend: true })` can suspend until it does:
 
 ```tsx
 function Dashboard() {
@@ -297,8 +279,8 @@ change the other. This is covered by
 `tests/react/ssr-server.test.ts`, which also runs without a browser global.
 
 `Provider` is the SSR path. `setDefaultStore` is process-wide; in development it
-warns once if called after server rendering has begun, because that can leak
-state between requests:
+warns once if you call it after server rendering has begun, because that can
+leak state between requests:
 
 ```ts
 // Avoid on the server:
@@ -334,3 +316,32 @@ shipped because it would add a heavy framework dependency; the
   resubscribing and refreshing their snapshots.
 - On the server, create a store per request and pass it through `Provider`; do
   not rely on the process-wide default store.
+
+## All React exports
+
+```tsx
+import {
+  Provider,
+  SignalProvider,
+  getDefaultStore,
+  setDefaultStore,
+  useSignal,
+  useSignalValue,
+  useSetSignal,
+  useSignalState,
+  useComputed,
+  useComputedValue,
+  useAsyncComputed,
+  useSignalEffect,
+  useSignalCallback,
+  useStore,
+  useStoreValue,
+  useSetState,
+  useStoreState,
+  useShallow,
+  useStoreSelector,
+  useStoreHydration,
+  useStoreCallback,
+  useHydrateStore,
+} from "super-tiny-signal/react";
+```

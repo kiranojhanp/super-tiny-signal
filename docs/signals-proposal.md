@@ -16,9 +16,9 @@ semantics.
   target. Shipping an adapter now would encode a draft shape and add maintenance
   risk without a clear benefit.
 - **Watch, don't chase.** The project will track stage changes and add a thin
-  adapter when the proposal has a stable, implementable shape. The adapter would
-  bridge the existing `.value`/effect API to the native primitives; it would not
-  rename or remove the current API.
+  adapter when the proposal has a shape stable enough to implement. The adapter
+  would bridge the existing `.value`/effect API to the native primitives; it
+  would not rename or remove the current API.
 
 ## What an adapter would look like
 
@@ -32,7 +32,7 @@ When the proposal stabilizes, the likely shape is a small package-level adapter:
 ```
 
 The implementation would live in an optional entry (for example
-`super-tiny-signal/tc39`) so consumers who do not need it pay no bytes. Native
+`super-tiny-signal/tc39`) so users who do not need it pay no bytes. Native
 signals would interoperate through conversion helpers rather than replacing the
 library's public objects.
 
@@ -41,8 +41,8 @@ library's public objects.
 The proposal is explicitly at an early stage. A draft can change from `.get()` /
 `.set()` accessors to a different surface, change watcher notification timing,
 or leave computed semantics to hosts. Committing to those names now would
-create a migration burden for no runtime gain. `.value` remains the canonical
-super-tiny-signal API; tuple/callable forms are documented alternate helpers.
+create a rename burden for no runtime gain. `.value` remains the standard
+super-tiny-signal API; tuple and callable forms are documented alternate helpers.
 
 If you are experimenting with native signals, keep the boundary at your
 application edge and convert explicitly. The internal graph does not depend on

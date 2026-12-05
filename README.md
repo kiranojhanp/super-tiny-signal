@@ -267,7 +267,7 @@ If you want signals and a store in one package, with React hooks that need no bu
 
 ## Performance
 
-Times are in milliseconds, so lower is better, and the fastest result in each row is in bold. A dash means the library does not provide that primitive or is not part of that comparison. These are micro-benchmarks, so see the [methodology and full results](benchmarks/README.md) before drawing conclusions.
+Times are in milliseconds, so lower is better, and the fastest result in each row is in bold. A dash means the library does not provide that primitive or is not part of that comparison. These are small, repeatable loops, so see the [methodology and full results](benchmarks/README.md) before drawing conclusions.
 
 | Test | super-tiny-signal | Preact Signals | Zustand | Jotai | Legend-State |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -318,7 +318,7 @@ Released under the MIT license. The API design and behavior were shaped by these
 - [Preact Signals](https://github.com/preactjs/signals): how async computed values and effects are managed
 - [Jotai](https://github.com/pmndrs/jotai): provider and store context, hydration, selectors, SSR
 - [Zustand](https://github.com/pmndrs/zustand): how persistence works, selectors, shallow equality
-- [Legend-State](https://github.com/LegendApp/legend-state): IndexedDB handling, async values, fine-grained React subscriptions
+- [Legend-State](https://github.com/LegendApp/legend-state): IndexedDB handling, async values, field-level React subscriptions
 - [TanStack Store](https://github.com/TanStack/store): packaging and release checks
 
 <details>

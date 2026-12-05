@@ -1,5 +1,9 @@
 # Getting started
 
+This guide takes you from an empty project to a working signal. It then adds
+computed values, effects, stores, persistence, and React. Each section is
+self-contained, so jump to the part you need.
+
 ## Contents
 
 - [Installation](#installation)
@@ -22,7 +26,7 @@
 npm install super-tiny-signal
 ```
 
-React 18+ is only needed for the optional adapter:
+You only need React if you use the adapter:
 
 ```bash
 npm install react react-dom
@@ -32,11 +36,14 @@ npm install react react-dom
 import { useSignalValue } from "super-tiny-signal/react";
 ```
 
-The package supports Node.js 18+, modern browsers, ESM, and CommonJS. It has no
-runtime dependencies. For complete patterns, see
+The package works with Node.js 18+, modern browsers, ESM, and CommonJS. It has
+no runtime dependencies. For complete patterns, see
 [advanced examples](advanced-examples.md).
 
 ## Quick start
+
+Here is the whole idea in one file: create a value, derive from it, and watch it
+change.
 
 ```ts
 import { signal, computed, effect, batch } from "super-tiny-signal";
@@ -60,7 +67,7 @@ stop();
 
 ## Signals
 
-`signal()` returns a `Signal<T>` with a `.value` accessor.
+`signal()` holds one value. Read and write it with `.value`.
 
 ```ts
 import { signal } from "super-tiny-signal";
@@ -72,7 +79,7 @@ console.log(count.value); // 1
 console.log(count.peek()); // 1, without creating a dependency
 ```
 
-Signals are iterable, so tuple-style code also works:
+You can also destructure a signal into a getter and a setter:
 
 ```ts
 const [read, write] = signal(0);
@@ -81,7 +88,7 @@ write((previous) => previous + 1);
 console.log(read()); // 1
 ```
 
-Options can provide a custom equality function and a debug name:
+You can pass a custom equality function and a name for debugging:
 
 ```ts
 const user = signal(
@@ -105,8 +112,9 @@ stop();
 
 ## Computed values
 
-`computed()` returns a lazy read-only `Computed<T>`. `derived()` returns the
-callable getter form.
+`computed()` derives a value from other signals. It is lazy and read-only: it
+recalculates when you read it after one of its inputs changed. `derived()`
+returns the same idea as a callable function.
 
 ```ts
 import { signal, computed, derived } from "super-tiny-signal";
@@ -122,16 +130,16 @@ console.log(doubledFn()); // 2
 
 Computed options:
 
-- `equals(previous, next)` keeps the previous value and version when values are equal.
-- `eager: true` keeps a hidden subscription so the computed stays hot.
+- `equals(previous, next)` keeps the previous value and version when the two are equal.
+- `eager: true` keeps the computed warm instead of waiting for a read.
 
-Computed writes throw. Evaluation depth is capped at 1,024 frames with a clear
-error instead of a stack overflow.
+Writing to a computed throws. If a computed keeps calling itself, the runtime
+stops at 1,024 frames with a clear error instead of overflowing the stack.
 
 ## Effects and scheduling
 
-Effects run immediately, track the signals read during execution, and flush
-synchronously when a dependency changes.
+An effect runs once right away, remembers which signals it read, and runs again
+as soon as one of them changes. Delivery is synchronous.
 
 ```ts
 import { signal, effect } from "super-tiny-signal";
@@ -168,7 +176,8 @@ batch(() => {
 
 ## Async computed values
 
-`asyncComputed()` is for async derivations that need status signals.
+`asyncComputed()` runs an async function and gives you signals for its value,
+status, and error.
 
 ```ts
 import { signal, asyncComputed } from "super-tiny-signal";
@@ -194,15 +203,15 @@ user.abort();                  // cancel the in-flight run
 user.refresh();                // start a new run without a dependency change
 ```
 
-Only reads before the first `await` can be tracked. A dependency change aborts
-the previous run through its `AbortSignal`; stale results are ignored and the
-last successful value is retained. Options are `initialValue`, `equals`, and an
+Only signals read before the first `await` are tracked. A newer run aborts the
+old one through its `AbortSignal`; stale results are ignored, and the last
+successful value stays visible. Options are `initialValue`, `equals`, and an
 external `signal`. Call `user.dispose()` to stop tracking entirely.
 
 ## Framework-agnostic hooks
 
-These helpers mirror familiar hook names without requiring a framework. Import
-them from `super-tiny-signal/hooks`:
+These helpers give you `useState`, `useMemo`, and `useEffect` without a
+framework. Import them from `super-tiny-signal/hooks`:
 
 ```ts
 import { useState, useMemo, useEffect } from "super-tiny-signal/hooks";
@@ -218,15 +227,14 @@ setCount((previous) => previous + 1);
 stop();
 ```
 
-The canonical signal API is `.value`; tuple destructuring and callable getters
-are alternate forms. See
-[API shape](reactivity.md#api-shape-value-is-canonical).
+`.value` is the main API. Tuple destructuring and callable getters are also
+supported. See [API shape](reactivity.md#api-shape-value-is-standard).
 
 ## Vanilla DOM helpers
 
-`bindText`, `bindAttr`, and `on` attach reactive behavior directly to DOM nodes.
-Bindings and listeners are cleaned up automatically when a node is removed from
-the document.
+`bindText`, `bindAttr`, and `on` keep DOM nodes in sync with signals. Bindings
+and listeners are cleaned up automatically when a node is removed from the
+document.
 
 ```ts
 import { signal, bindText, bindAttr, on } from "super-tiny-signal";
@@ -243,13 +251,12 @@ on(button, "click", () => {
 });
 ```
 
-`bindAttr` removes unsafe URL attributes and inline event handlers rather than
-writing them.
+`bindAttr` refuses to write unsafe URL attributes or inline event handlers.
 
 ## Stores
 
-A store is an object of state fields and actions. State fields become
-signal-backed; actions stay as functions.
+A store groups state and the functions that change it. State fields become
+signals; actions stay plain functions.
 
 ```ts
 import { createStore } from "super-tiny-signal";
@@ -273,8 +280,8 @@ console.log(store.getState());
 console.log(store.getInitialState());
 ```
 
-Store subscribers receive the current and previous state. Selector
-subscriptions only call the listener when the selected slice changes.
+Subscribers receive the current and previous state. A selector subscription
+only calls you when the selected value changes.
 
 ```ts
 store.subscribe((state, previous) => {
@@ -290,10 +297,14 @@ const unsubscribe = store.subscribe(
 );
 ```
 
-Store notifications are coalesced into a microtask. Read individual fields with
-`store.count.value` or destructure with `const [read] = store.count`.
+Store notifications are batched into a microtask, so several writes in one tick
+produce one notification. Read a field directly with `store.count.value` when
+you need the latest value immediately, or destructure it with
+`const [read] = store.count`.
 
 ## Persistence
+
+`persist` saves a store and restores it on the next visit.
 
 ```ts
 import { createStore, persist, createJSONStorage } from "super-tiny-signal";
@@ -320,12 +331,14 @@ const store = createStore(
 );
 ```
 
-Hydration is asynchronous. Check `store.persist?.hasHydrated()` before treating
-stored state as available. See
+Loading saved state is asynchronous. Check `store.persist?.hasHydrated()` before
+you assume stored data is ready. See
 [store and persistence](store-and-persistence.md) for the full lifecycle,
 validation, IndexedDB, and error handling.
 
 ## React
+
+The React adapter uses normal hooks; no build transform is needed.
 
 ```tsx
 import { signal } from "super-tiny-signal";
@@ -350,8 +363,7 @@ Suspense, hydration, and SSR.
 
 ## Entry points
 
-The root entry re-exports the framework-agnostic API. Prefer a subpath when you
-only need one layer:
+Start with the root entry, or import only the layer you need:
 
 | Import | Contents |
 | --- | --- |
@@ -370,8 +382,8 @@ import { createStore } from "super-tiny-signal/store";
 ```
 
 `super-tiny-signal/core` does not import store, persistence, DOM, React, or
-devtools code. The same source builds every entry, so signals created through
-one entry work with hooks from `super-tiny-signal/react`.
+devtools code. All entries share one runtime, so a signal created through one
+entry works with hooks from another.
 
 ## Full exports
 
@@ -409,7 +421,7 @@ React hooks and helpers are exported from `super-tiny-signal/react`.
 ## Next steps
 
 - [Documentation home](README.md) — task-oriented index for the whole project.
-- [React integration](react.md) — Provider, selectors, fine-grained field reads, `useAsyncComputed`, `toPromise`, Suspense, and per-request SSR.
+- [React integration](react.md) — Provider, selectors, single-field reads, `useAsyncComputed`, `toPromise`, Suspense, and per-request SSR.
 - [Store and persistence](store-and-persistence.md) — selectors, adapters, hydration, cached snapshots, and lifecycle.
 - [Advanced examples](advanced-examples.md) — async request state, persisted settings, batched actions, selectors, Suspense, SSR, DOM bindings, and cross-store composition.
 - [Reactivity internals](reactivity.md) — dependency tracking, scheduling, snapshot invalidation, listener delivery, and computed cutoffs.

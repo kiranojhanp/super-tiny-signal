@@ -1,6 +1,8 @@
 # Store and persistence
 
-This document covers `createStore`, subscriptions, and the `persist` middleware.
+This guide covers `createStore`, subscriptions, and saving a store with
+`persist`. It starts with a small store and then adds persistence, storage
+adapters, and hydration.
 
 ## Contents
 
@@ -11,9 +13,11 @@ This document covers `createStore`, subscriptions, and the `persist` middleware.
 - [Hydration races and pending updates](#hydration-races-and-pending-updates)
 - [Storage adapters](#storage-adapters)
 - [Security and validation](#security-and-validation)
-- [Gotchas](#gotchas)
+- [Common mistakes](#common-mistakes)
 
 ## Creating a store
+
+A store groups state and the functions that change it. Here is a counter:
 
 ```ts
 import { createStore } from "super-tiny-signal";
@@ -33,12 +37,8 @@ const store = createStore<Counter>((set, get) => ({
 }));
 ```
 
-At creation time:
-
-1. The initializer receives `set` and `get`.
-2. Non-function fields are wrapped in `Signal` objects.
-3. Function fields are kept as store methods/actions.
-4. The store is frozen and extended with:
+When the store is created, non-function fields become signals, functions stay
+as actions, and the store is frozen. It also gets these methods:
    - `getState()`
    - `getInitialState()`
    - `setState(partial | updater)`
@@ -52,17 +52,17 @@ flowchart TD
   D --> E[freeze store object]
 ```
 
-`getState()` returns a plain snapshot with signals unwrapped. Utility methods and
-actions are included in the snapshot; functions are not persisted as JSON.
+`getState()` returns a plain snapshot with signals unwrapped. Methods and
+actions are included; functions are not saved as JSON.
 
-The snapshot object is cached: repeated `getState()` calls return the same
-reference until a write invalidates it (`setState` or a direct
-`store.field.value = next`). Treat the returned object as read-only; read live
-values through the signal fields when you need the absolute latest value.
-`getInitialState()` keeps returning the original snapshot.
+The snapshot is cached. Repeated `getState()` calls return the same object until
+a write invalidates it (`setState` or a direct `store.field.value = next`).
+Treat the returned object as read-only. Read a signal field when you need the
+latest value immediately. `getInitialState()` keeps returning the original
+snapshot.
 
-Reserved store property names are `getState`, `setState`, and `subscribe`.
-Attempting to initialize a field with one of those names throws.
+The names `getState`, `getInitialState`, `setState`, and `subscribe` are
+reserved. Initializing a field with one of those names throws.
 
 ## Updates and subscribers
 
@@ -71,8 +71,8 @@ Attempting to initialize a field with one of those names throws.
 - a partial object (`{ count: 1 }`)
 - an updater function (`(state) => ({ count: state.count + 1 })`)
 
-Every key is validated before any mutation is applied, so a rejected update is
-atomic. Unknown keys are ignored with a warning. Method fields cannot be
+Every key is checked before anything changes, so a rejected update changes
+nothing. Unknown keys are ignored with a warning. Method fields cannot be
 replaced.
 
 For each changed key:
@@ -81,10 +81,11 @@ For each changed key:
 - Equality uses `deepEqual` when the store is created with
   `{ deepEquality: true }`; otherwise `Object.is`.
 - Changed values are written through the signal.
-- Store subscribers are notified through a coalesced microtask.
+- Store subscribers are notified once per microtask, so several writes in one
+  tick produce one notification.
 
-Core effects are synchronous; only store subscriber notifications are
-coalesced.
+Core effects are synchronous. Only store subscriber notifications are batched
+into a microtask.
 
 ```ts
 const store = createStore(() => ({ count: 0 }), {
@@ -111,20 +112,20 @@ const unsubscribe = store.subscribe(
 );
 ```
 
-Selector subscriptions compare the newly selected slice with the previous one
-and skip the listener when equal. This is independent of React; the same
-mechanism powers `useStoreSelector`.
+A selector subscription compares the newly selected value with the previous one
+and skips the listener when they are equal. This works outside React too; the
+same mechanism powers `useStoreSelector`.
 
 ## Persistence flow
 
-`persist(initializer, options)` wraps a store initializer.
+`persist(initializer, options)` saves a store's state and restores it later.
 
 On startup:
 
-- It asynchronously calls `storage.getItem(name)`.
-- Missing state leaves the current/default state in place.
-- Found state is optionally migrated, validated, merged, and applied.
-- Hydration completes successfully or through the error path; either way
+- It asynchronously asks the storage adapter for the saved value.
+- If nothing is stored, the current state stays in place.
+- If something is stored, it is optionally upgraded, validated, merged, and applied.
+- Hydration finishes successfully or through the error path; either way,
   `hasHydrated()` becomes true.
 
 On each persisted update:
@@ -163,7 +164,7 @@ sequenceDiagram
 | `partialize(state)` | Persist only selected fields. |
 | `merge(persisted, current)` | Custom hydration merge. Defaults to a shallow merge. |
 | `validate(state)` | Reject persisted state before applying it. |
-| `migrate(state, version)` | Convert old versions; may be async. |
+| `migrate(state, version)` | Convert older saved payloads when the version changed; may be async. |
 | `skipHydration` | Skip startup hydration; call `store.persist.rehydrate()` manually. |
 | `onRehydrateStorage(state)` | Called before hydration; return a callback to run afterwards. |
 | `onHydrate(state)` | Called when hydration starts. |
@@ -171,7 +172,7 @@ sequenceDiagram
 | `onFinishHydration(state)` | Called after hydration succeeds or fails. |
 | `onError(error, operation)` | Centralized load/save error handling. |
 
-### Version and legacy payloads
+### Version and unversioned payloads
 
 A current payload is stored as:
 
@@ -182,12 +183,12 @@ A current payload is stored as:
 }
 ```
 
-- A numeric stored version different from the current version runs `migrate`
-  when provided. Without `migrate`, the payload is rejected and defaults stay.
-- A payload without a numeric version is treated as legacy unversioned state and
-  loaded without migration.
-- A non-numeric `version` field is also treated as unversioned legacy state.
-- A migrated payload is written back with the current version.
+- A stored version that differs from the current version runs `migrate` when
+  provided. Without `migrate`, the payload is rejected and defaults stay.
+- A payload without a numeric version is treated as unversioned state and loaded
+  without migration.
+- A non-numeric `version` field is also treated as unversioned state.
+- An upgraded payload is written back with the current version.
 - `validate` runs after migration and before merge.
 
 ### Persist API
@@ -210,7 +211,8 @@ store.
 
 ## Hydration races and pending updates
 
-Hydration is asynchronous. Updates made before it finishes are queued:
+Loading saved state is asynchronous. Updates made before it finishes are
+queued:
 
 - If stored state is applied, pending updates replay on top of it.
 - Functional updates compound against the hydrated state.
@@ -232,9 +234,9 @@ const sessionStorageAdapter = createJSONStorage(() => sessionStorage);
 ```
 
 `createJSONStorage` accepts any `Storage`-compatible object, including a
-synchronous memory shim. `persist` owns serialization, so the adapter receives
-one string and does not double-encode it. Legacy double-encoded payloads remain
-readable.
+synchronous in-memory shim. `persist` handles serialization, so the adapter
+receives one string and does not encode it twice. Double-encoded payloads from
+earlier writes remain readable.
 
 ### IndexedDB
 
@@ -269,14 +271,15 @@ and prefer a schema validator over hand-written checks for complex state.
 `setState` validates keys before mutation and ignores inherited enumerable
 properties, but that is not a substitute for domain validation.
 
-## Gotchas
+## Common mistakes
 
-- Hydration is async. Use `store.hydrated`, `store.persist?.hasHydrated()`, or
-  `useStoreHydration()` to handle the initial render.
-- Read store fields with `store.field.value` or destructure with
+- Loading saved state is asynchronous. Use `store.hydrated`,
+  `store.persist?.hasHydrated()`, or `useStoreHydration()` to handle the first
+  render.
+- Read a field with `store.field.value`, or destructure it with
   `const [read] = store.field`.
 - Unknown keys passed to `setState` are ignored with a warning.
-- If a subscriber throws, `onSubscriberError` can centralize handling.
+- If a subscriber throws, `onSubscriberError` can handle it in one place.
 - IndexedDB adapters reuse one connection; call `close()` during teardown.
-- Persist saves are asynchronous; a save failure is reported through `onError`
-  rather than thrown from the update call.
+- Saves are asynchronous. A failed save is reported through `onError`, not
+  thrown from the update call.

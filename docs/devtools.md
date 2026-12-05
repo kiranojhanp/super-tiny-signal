@@ -1,9 +1,11 @@
 # Devtools
 
-`super-tiny-signal/devtools` is a dev-only, opt-in entry point. It is not
-imported by the root entry, so builds that never import it ship no devtools
-code. Keep it out of production bundles (or gate the import behind a development
-check).
+`super-tiny-signal/devtools` is an optional debugging entry. It records what
+your signals, stores, effects, and batches are doing, and can send named actions
+to Redux DevTools. Keep it out of production bundles.
+
+The root entry never imports it, so builds that do not import it ship no
+devtools code. Gate the import behind a development check.
 
 ## Contents
 
@@ -30,8 +32,8 @@ import {
 ## Event bus
 
 The bus is available on `window.__SUPER_TINY_SIGNAL__` (or `globalThis` in
-non-browser runtimes). It records the last 1,000 events and fans out to
-subscribers.
+non-browser runtimes). It keeps the last 1,000 events and sends each new event
+to every subscriber.
 
 ```ts
 import { getDevtoolsBus } from "super-tiny-signal/devtools";
@@ -56,9 +58,11 @@ unsubscribe();
 | `hydration:start` / `hydration:finish` | `storeName`, `timestamp` |
 | `error` | `source`, `error`, `timestamp` |
 
-`batch:begin` / `batch:end` are emitted for the outermost `batch()` only.
+`batch:begin` / `batch:end` are emitted only for the outer `batch()` call.
 
 ## Store middleware
+
+Wrap a store to give actions names and send events to the bus.
 
 ```ts
 import { createStore } from "super-tiny-signal";
@@ -108,10 +112,9 @@ dependency is added; the extension is detected at runtime.
 const store = devtools(base, { name: "counter" });
 ```
 
-The browser extension exposes `__REDUX_DEVTOOLS_EXTENSION__` as a callable
-store enhancer with a `.connect` method attached, not as a plain object. Both
-shapes are accepted, so the integration works with the real extension as well
-as test doubles.
+The browser extension can be a callable store enhancer with a `.connect` method
+or a plain object with the same method. Both shapes are accepted, so the
+integration works with the real extension and with test doubles.
 
 If DevTools shows **"No store found"**, check that:
 
@@ -130,8 +133,8 @@ The connection supports the standard Redux DevTools controls:
 - `PAUSE_RECORDING`
 
 Replay applies state through the underlying store without recording it as a new
-action. Use `store.devtools.cleanup()` to unsubscribe from the extension and
-hydration listeners, and stop recording:
+action. Call `store.devtools.cleanup()` to unsubscribe from the extension and
+hydration listeners and stop recording:
 
 ```ts
 const store = devtools(base, { name: "counter" });
@@ -192,13 +195,13 @@ const store = devtools(
 ## Production and tree-shaking
 
 - The root entry never imports `super-tiny-signal/devtools`.
-- `sideEffects: false` is preserved; an unused import is tree-shaken.
-- The only always-on hook in core is a null check for batch begin/end. It is
-  `null` unless the devtools entry is loaded.
+- `sideEffects: false` is preserved, so an unused import is tree-shaken.
+- Core only checks whether devtools is loaded before a batch begins or ends.
+  When the devtools entry is absent, that check does nothing.
 - Use a development-only entry when you want devtools in development but zero
-  bytes in production. The important part is to keep the store returned by
-  `devtools()` and use that everywhere; calling `devtools()` and discarding
-  the result registers the store but drops its action names:
+  bytes in production. Keep the store returned by `devtools()` and use it
+  everywhere. Calling `devtools()` and discarding the result registers the
+  store but drops its action names:
 
 ```ts
 // store.dev.ts — imported instead of ./store in development.

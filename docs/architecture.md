@@ -1,5 +1,9 @@
 # Architecture and packaging
 
+This page explains how the package is put together: one runtime, optional
+layers, and how the entry points share code. Read it when you need to understand
+bundling, cross-entry behavior, or the size budget.
+
 Super Tiny Signal is one reactive graph with optional layers on top. Signals,
 computed values, effects, stores, persistence, DOM bindings, React hooks, and
 devtools all resolve to the same runtime.
@@ -22,9 +26,9 @@ flowchart LR
   A --> LS[localStorage / IndexedDB]
 ```
 
-The kernel in `src/core/reactive` is a versioned, intrusive linked graph. The
-store, persistence, DOM bindings, React adapter, and devtools are thin layers
-over the same signal runtime.
+The kernel in `src/core/reactive` links signals and effects in place and keeps
+a version counter on each node. The store, persistence, DOM bindings, React
+adapter, and devtools are thin layers over the same signal runtime.
 
 ## Mental model
 
@@ -34,10 +38,11 @@ over the same signal runtime.
 - A `computed` is a lazy read-only value. `derived()` returns the callable form.
 - `asyncComputed` adds `pending`, `settled`, `failed`, and `error`, retains the
   last successful value, and cancels superseded runs.
-- A store is plain state plus actions; non-function fields are signal-backed.
-- `persist` wraps store updates so state is loaded, validated, migrated, and
+- A store groups state and actions; state fields become signals.
+- `persist` wraps store updates so state is loaded, validated, upgraded, and
   saved.
-- React hooks use `useSyncExternalStore` for concurrent-safe subscriptions.
+- React hooks use `useSyncExternalStore` so subscriptions work with concurrent
+  rendering.
 - Devtools is a separate opt-in entry and never enters the root bundle.
 
 ## Modules
@@ -89,14 +94,13 @@ export { signal } from "./signal-DJmDEbxo.js";
 
 A signal created through `super-tiny-signal` is the same class with the same
 reactive graph as one observed by hooks from `super-tiny-signal/react`, in both
-ESM and CJS. The regression is covered by
-`tests/package/cross-entry.test.tsx`, which runs after the build in CI.
+ESM and CJS. This is covered by `tests/package/cross-entry.test.tsx`, which runs
+after the build in CI.
 
-Code splitting emits a handful of shared chunks instead of one unbundled file
-per source module. In the bundler bake-off this layout was ~31% smaller by gzip
-than the previous unbundled tsup build, with consumer core bundles ~9% smaller.
-Hashed chunk filenames are not a public API: import only the documented entries,
-never `dist/*` chunk files.
+Code splitting emits a handful of shared chunks instead of one file per source
+module. In the bundler test, this layout was about 31% smaller by gzip than an
+unbundled build. Hashed chunk filenames are not a public API: import only the
+documented entries, never `dist/*` chunk files.
 
 ## Size budget and release checks
 

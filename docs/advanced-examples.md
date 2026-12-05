@@ -1,16 +1,16 @@
 # Advanced examples
 
-Practical patterns built on the public API. Each example is self-contained; see
-the linked guides for the underlying lifecycle details.
+These recipes show common patterns built on the public API. Copy the one you
+need, then follow the linked guide for the lifecycle details.
 
 ## Table of contents
 
 1. [Async request state](#async-request-state)
-2. [Persisted settings with migration](#persisted-settings-with-migration)
+2. [Persisted settings with upgrades](#persisted-settings-with-upgrades)
 3. [Batched actions](#batched-actions)
 4. [React object selectors](#react-object-selectors)
 5. [Suspense-backed hydration](#suspense-backed-hydration)
-6. [SSR store seeding](#ssr-store-seeding)
+6. [SSR per-request stores](#ssr-per-request-stores)
 7. [Vanilla DOM bindings](#vanilla-dom-bindings)
 8. [Cross-store derived state](#cross-store-derived-state)
 
@@ -44,7 +44,7 @@ Reading `query.value` before the first `await` is what makes the computation
 re-run when the query changes. Call `search.dispose()` when the feature is torn
 down.
 
-## Persisted settings with migration
+## Persisted settings with upgrades
 
 Use `partialize` to persist only durable fields, `version` to track the schema,
 and `validate` to reject malformed storage.
@@ -110,8 +110,8 @@ if (!store.persist?.hasHydrated()) {
 
 ## Batched actions
 
-`action()` batches writes and reads signals untracked. This is useful at
-integration boundaries such as event handlers and command dispatchers.
+`action()` batches writes and reads signals untracked. Use it in event handlers
+and command dispatchers where reads should not subscribe.
 
 ```ts
 import { action, createStore } from "super-tiny-signal";
