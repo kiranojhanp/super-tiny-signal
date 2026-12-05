@@ -19,25 +19,31 @@ Framework-agnostic TypeScript. Optional React, persistence, and devtools.
 
 ## Why this library?
 
-- **One graph, not two systems.** Signals, computed values, effects, and stores share the same runtime. A signal created from the root entry works with hooks from `super-tiny-signal/react`.
-- **Fine-grained when you need it.** Read a signal directly, or subscribe to a store field with `useSignalValue(store.field)` so only that field's components update.
-- **A store when you want one.** Signal-backed fields, selectors, persistence, hydration, SSR, and devtools without introducing a second state model.
-- **Optional everything.** Core has no React dependency. Store, persistence, DOM, hooks, React, and devtools live behind subpaths.
-- **Honest numbers.** Bundle sizes are measured from the built package.
-  Benchmarks use each library's own API, publish the workload and methodology,
-  and report ties as ties.
-- **No runtime dependencies.** ESM + CommonJS with per-condition TypeScript declarations.
+- **One graph, not two systems.** Signals, computed values, effects, and stores
+  share one runtime, so a signal from the root entry works directly with the
+  React hooks.
+- **Update only what changed.** Read a signal directly, or subscribe a component
+  to one store field with `useSignalValue(store.field)` so unrelated components
+  stay idle.
+- **A store without a second state model.** Add selectors, persistence,
+  hydration, SSR, and devtools to the same signal-backed fields.
+- **Install only the layers you use.** Core has no React dependency. Store,
+  persistence, DOM, hooks, React, and devtools are separate entry points.
+- **Numbers you can verify.** Bundle sizes come from the built package.
+  Benchmarks use each library's own API, publish the methodology, and report
+  ties as ties.
+- **No runtime dependencies.** ESM and CommonJS builds ship with per-condition
+  TypeScript declarations.
 
 ## Install
+
+Install the package from npm:
 
 ```bash
 npm install super-tiny-signal
 ```
 
-Install from the npm registry. The repository does not commit build output, so
-`github:` installs have no `dist/` entry points.
-
-React is only needed for the adapter:
+Install React only if you use the adapter:
 
 ```bash
 npm install react react-dom
@@ -46,6 +52,9 @@ npm install react react-dom
 Node.js 18+ and modern browsers are supported.
 
 ## Quick start
+
+Start with the canonical `.value` API. `computed()` derives a lazy, read-only
+value, and `effect()` reruns when a dependency changes.
 
 ```ts
 import { signal, computed, effect } from "super-tiny-signal";
@@ -58,15 +67,11 @@ const stop = effect(() => {
 });
 
 count.value = 1;
-
-const [read, write] = signal(0); // tuple compatibility form
-write((previous) => previous + 1);
-console.log(read());
-
 stop();
 ```
 
-`.value` is the canonical API. Tuple destructuring and callable `derived()` values are supported for compatibility; see [API shape and compatibility](docs/reactivity.md#api-shape-value-is-canonical).
+See [reactivity internals](docs/reactivity.md) for dependency tracking,
+batching, and disposal.
 
 ## React
 
@@ -235,7 +240,7 @@ bun run examples:typecheck
 | [Architecture and packaging](docs/architecture.md) | Module map, entry points, one runtime, size budget |
 | [TC39 signals position](docs/signals-proposal.md) | Proposal status and adapter policy |
 | [Advanced examples](docs/advanced-examples.md) | Async state, persisted settings, SSR, DOM, selectors |
-| [Benchmarks](benchmarks/README.md) | Methodology and complete results |
+| [Benchmarks](benchmarks/README.md) | Methodology, complete results, and charts |
 | [Tests](tests/README.md) | Reliability, security, performance, React, package tests |
 
 ## Development

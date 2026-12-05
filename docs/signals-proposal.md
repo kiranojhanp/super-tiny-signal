@@ -8,13 +8,13 @@ semantics.
 ## Library position
 
 - **No rename.** `super-tiny-signal` keeps `signal`, `computed`, `.value`,
-  `effect`, and the existing store API. Draft names are not a reason to break
-  0.1.x consumers.
+  `effect`, and the existing store API. Draft names are not a reason to rename
+  the public API.
 - **One reactive core.** The engine is framework-agnostic today, so a future
   adapter can sit at the boundary instead of forking the graph.
 - **No adapter yet.** There is no stable built-in `Signal`/`Watcher` surface to
   target. Shipping an adapter now would encode a draft shape and add maintenance
-  risk without a compatibility benefit.
+  risk without a clear benefit.
 - **Watch, don't chase.** The project will track stage changes and add a thin
   adapter when the proposal has a stable, implementable shape. The adapter would
   bridge the existing `.value`/effect API to the native primitives; it would not
@@ -40,10 +40,9 @@ library's public objects.
 
 The proposal is explicitly at an early stage. A draft can change from `.get()` /
 `.set()` accessors to a different surface, change watcher notification timing,
-or leave computed semantics to hosts. Committing to those names in 0.1.x would
+or leave computed semantics to hosts. Committing to those names now would
 create a migration burden for no runtime gain. `.value` remains the canonical
-super-tiny-signal API; tuple/callable forms remain documented compatibility
-helpers.
+super-tiny-signal API; tuple/callable forms are documented alternate helpers.
 
 If you are experimenting with native signals, keep the boundary at your
 application edge and convert explicitly. The internal graph does not depend on

@@ -202,8 +202,7 @@ external `signal`. Call `user.dispose()` to stop tracking entirely.
 ## Framework-agnostic hooks
 
 These helpers mirror familiar hook names without requiring a framework. Import
-them from `super-tiny-signal/hooks` for new code; the root aliases remain for
-compatibility:
+them from `super-tiny-signal/hooks`:
 
 ```ts
 import { useState, useMemo, useEffect } from "super-tiny-signal/hooks";
@@ -220,8 +219,8 @@ stop();
 ```
 
 The canonical signal API is `.value`; tuple destructuring and callable getters
-are compatibility forms. See
-[API shape and compatibility](reactivity.md#api-shape-value-is-canonical).
+are alternate forms. See
+[API shape](reactivity.md#api-shape-value-is-canonical).
 
 ## Vanilla DOM helpers
 
@@ -351,8 +350,8 @@ Suspense, hydration, and SSR.
 
 ## Entry points
 
-The root entry remains the compatibility import. Prefer a subpath when you only
-need one layer:
+The root entry re-exports the framework-agnostic API. Prefer a subpath when you
+only need one layer:
 
 | Import | Contents |
 | --- | --- |
@@ -417,7 +416,6 @@ React hooks and helpers are exported from `super-tiny-signal/react`.
 - [Devtools](devtools.md) — event bus, signal/computed inspectors, and Redux DevTools time travel.
 - [Architecture and packaging](architecture.md) — entry points, code splitting, declarations, one runtime, and the size budget.
 - [TC39 signals position](signals-proposal.md) — proposal status and the adapter policy.
-- [Migration to 0.1.2](migration/0.1.2.md) — object/tuple API and persistence changes.
 - [Examples](../examples) — runnable `react-vite` and `vanilla` apps.
 
 ## Development

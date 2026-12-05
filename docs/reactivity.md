@@ -90,7 +90,7 @@ count.value = 1;
 console.log(doubled.value);
 ```
 
-Two compatibility forms remain from earlier 0.1.x releases:
+Two alternate API forms are also supported:
 
 - Tuple signals: `const [read, write] = signal(0); read(); write(1)`.
 - Callable derived values: `const read = derived(() => count.value * 2); read()`.
@@ -100,8 +100,8 @@ getters (`useMemo` returns `() => T`, `useState` returns `[get, set]`). These
 forms are supported and documented, but `.value` is the canonical API because it
 is directly typed, has no extra call layer, and makes reads versus writes
 obvious. Tuple/callable forms allocate a wrapper and are best treated as
-compatibility helpers rather than the primary surface. The root entry still
-re-exports the hooks for compatibility; prefer `super-tiny-signal/hooks` for new
+secondary helpers rather than the primary surface. The root entry also
+re-exports the hooks; prefer `super-tiny-signal/hooks` for new
 framework-agnostic code.
 
 `untracked(fn)` runs a callback without recording dependencies. `action(fn)`
