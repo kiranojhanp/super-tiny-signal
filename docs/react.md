@@ -1,7 +1,7 @@
 # React integration
 
-This guide shows how to read and write signals in React, use store hooks, and
-handle async values, hydration, and server rendering. The adapter is optional.
+Read and write signals in React, use store hooks, and handle async values,
+hydration, and server rendering. The adapter is optional.
 
 Import it from the React subpath:
 
@@ -29,7 +29,7 @@ Signals from `super-tiny-signal` work directly with hooks from
 
 ## Signal hooks
 
-These hooks read, set, and create signals inside a component.
+Use these hooks to read, set, and create signals inside a component.
 
 ```tsx
 import { signal } from "super-tiny-signal";
@@ -53,22 +53,22 @@ function Counter() {
 | --- | --- |
 | `useSignalValue(source)` | Read a `Signal`, `Computed`, or getter and subscribe. |
 | `useSignal(initial, options?)` | Create a component-stable `Signal`. |
-| `useSetSignal(signal)` | Stable setter accepting a value or updater. |
-| `useSignalState(signal)` | `[value, setValue]`. |
+| `useSetSignal(signal)` | Return a stable setter that accepts a value or updater. |
+| `useSignalState(signal)` | Return `[value, setValue]`. |
 | `useComputed(compute, options?)` | Create a component-stable `Computed`. |
 | `useComputedValue(compute, options?)` | Read a computed directly. |
-| `useAsyncComputed(fn, options?)` | Async value with `{ value, pending, error, refresh }`. |
-| `useSignalEffect(fn)` | Run a reactive effect after mount; disposed on unmount. |
-| `useSignalCallback(signal, callback)` | Stable imperative `get`/`set` callback. |
+| `useAsyncComputed(fn, options?)` | Create an async value with `{ value, pending, error, refresh }`. |
+| `useSignalEffect(fn)` | Run a reactive effect after mount and dispose it on unmount. |
+| `useSignalCallback(signal, callback)` | Return a stable imperative `get`/`set` callback. |
 
-`useSignalEffect` starts after mount, so it does not run during server rendering.
-It is disposed on unmount.
+`useSignalEffect` starts after mount, does not run during server rendering, and
+is disposed on unmount.
 
 ## Async values
 
-`useAsyncComputed` starts after mount, passes an `AbortSignal` to your function,
-aborts on unmount, and keeps the last successful value while a newer request is
-pending or after a failure:
+`useAsyncComputed` starts after mount and passes an `AbortSignal` to your
+function. It aborts on unmount and keeps the last successful value while a
+newer request is pending or after a failure:
 
 ```tsx
 import { signal } from "super-tiny-signal";
@@ -92,8 +92,8 @@ function User() {
 }
 ```
 
-Only signals read before the first `await` are tracked. Options are set when
-the hook is created: `initialValue`, `equals`, and an external `signal` for
+The hook tracks only signals read before the first `await`. Set options when
+you create the hook: `initialValue`, `equals`, and an external `signal` for
 cancellation.
 
 ### React 19 `use` and `toPromise`
@@ -143,13 +143,13 @@ function Counter() {
 | Hook | Purpose |
 | --- | --- |
 | `useStore(options?)` | Resolve an explicit store, Provider store, or default. |
-| `useStoreValue(store?, options?)` | Cached whole-store snapshot. |
-| `useSetState(store?)` | Stable `setState`. |
-| `useStoreState(store?)` | `[state, setState]`. |
+| `useStoreValue(store?, options?)` | Read a cached whole-store snapshot. |
+| `useSetState(store?)` | Return a stable `setState`. |
+| `useStoreState(store?)` | Return `[state, setState]`. |
 | `useStoreSelector(selector, store?, equals?)` | Subscribe to a slice; skips unrelated renders. |
 | `useShallow(selector)` | Memoize object/array selector results with shallow equality. |
-| `useStoreCallback(callback, store?)` | Stable imperative `get`/`set` callback. |
-| `useStoreHydration(store?)` | Boolean hydration status. |
+| `useStoreCallback(callback, store?)` | Return a stable imperative `get`/`set` callback. |
+| `useStoreHydration(store?)` | Read a boolean hydration status. |
 | `useHydrateStore(state, store?, options?)` | Seed a store once (SSR-friendly). |
 
 For a single field, subscribe to the field signal directly. This is the
@@ -209,8 +209,8 @@ function App() {
 }
 ```
 
-Hooks outside a Provider use the process-wide default store. You can replace it
-for tests or server-side bootstrapping:
+Hooks outside a Provider use the process-wide default store. Replace it for
+tests or server-side bootstrapping:
 
 ```ts
 import { getDefaultStore, setDefaultStore } from "super-tiny-signal/react";
@@ -305,11 +305,11 @@ shipped because it would add a heavy framework dependency; the
 
 ## Concurrency and cleanup
 
-- Subscriptions are created after mount and disposed on unmount.
-- StrictMode's double subscribe/unsubscribe is balanced.
-- Snapshots are cached, so concurrent renders never observe partially applied
-  state.
-- Effects created by `useSignalEffect` are disposed with the component.
+- The adapter creates subscriptions after mount and disposes them on unmount.
+- StrictMode's double subscribe/unsubscribe stays balanced.
+- The adapter caches snapshots, so concurrent renders never observe partially
+  applied state.
+- `useSignalEffect` disposes its effects with the component.
 - `useAsyncComputed` aborts its in-flight run and disposes its tracking effect on
   unmount.
 - `useStoreValue` and `useStoreSelector` handle a changed store prop by

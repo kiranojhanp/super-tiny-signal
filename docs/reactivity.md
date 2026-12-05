@@ -1,13 +1,13 @@
 # Reactivity internals
 
-This page explains how the runtime works. Read it when you need to understand
-why an update ran, why an effect was skipped, or what the scheduler guarantees.
-You do not need it to use the library.
+Read this page when you need to understand why an update ran, why an effect was
+skipped, or what the scheduler guarantees. It describes the runtime internals;
+you do not need it to use the library.
 
-The runtime lives in `src/core/reactive`. Each signal keeps a linked list of the
-effects and computed values that read it, plus a counter that changes on every
-write. That avoids allocating a new set on every effect run. The public API
-stays intentionally small.
+The runtime lives in `src/core/reactive` and keeps the public API intentionally
+small. Each signal keeps a linked list of the effects and computed values that
+read it, plus a counter that changes on every write. That avoids allocating a
+new set on every effect run.
 
 ## Contents
 
@@ -48,7 +48,7 @@ sequenceDiagram
 
 - `.value` reads the value and records that the current effect depends on it.
 - `.value = next` writes, then runs affected effects before returning.
-- You can destructure a signal into a getter and setter:
+- Destructure a signal into a getter and setter:
   `const [count, setCount] = signal(0)`.
 - `.peek()` reads without creating a dependency.
 - `.update(fn)` writes `fn(current)`.
@@ -56,8 +56,8 @@ sequenceDiagram
   array or object, without replacing the value.
 - `.subscribe(fn)` runs immediately and then on every committed change.
 - The default comparison is `Object.is`; pass `{ equals }` to customize it.
-- Signals are marked with `Symbol.for("super-tiny-signal")` so other copies of
-  the library can recognize them.
+- The library marks signals with `Symbol.for("super-tiny-signal")` so other
+  copies can recognize them.
 - A signal also works with `toJSON()` and string coercion.
 
 If your equality function says the values are the same, the write is skipped:
@@ -75,7 +75,8 @@ user.value = { id: 1, name: "Grace" }; // no write; ids match
 
 `effect(fn)` runs immediately and then on every committed dependency change.
 
-- Effects that need to rerun are queued and drained in the same task.
+- The scheduler queues effects that need to rerun and drains them in the same
+  task.
 - Each effect run is an owner. Nested effects and `onCleanup()` callbacks
   registered during the run are disposed before the next run and when the
   effect is stopped.
@@ -116,10 +117,9 @@ The framework-agnostic hooks in `super-tiny-signal/hooks` also return callable
 getters (`useMemo` returns `() => T`, `useState` returns `[get, set]`). These
 forms are supported and documented, but `.value` is the standard API because it
 is directly typed, has no extra call layer, and makes reads versus writes
-obvious. Tuple and callable forms allocate a wrapper and are best treated as
-secondary helpers rather than the primary surface. The root entry also
-re-exports the hooks; prefer `super-tiny-signal/hooks` for new
-framework-agnostic code.
+obvious. Tuple and callable forms allocate a wrapper, so treat them as secondary
+helpers rather than the primary surface. The root entry also re-exports the
+hooks; prefer `super-tiny-signal/hooks` for new framework-agnostic code.
 
 `untracked(fn)` runs a callback without recording dependencies. `action(fn)`
 wraps a function so its writes are batched and its reads are untracked.
@@ -173,8 +173,8 @@ flowchart LR
 ## Async computed
 
 `asyncComputed(fn, options?)` runs an async function and gives you signals for
-its value and status. `fn` receives an `AbortSignal` that is aborted when the run
-is replaced, manually aborted, or disposed.
+its value and status. `fn` receives an `AbortSignal`; the runtime aborts it when
+the run is replaced, aborted manually, or disposed.
 
 ```ts
 const user = asyncComputed(
@@ -221,7 +221,7 @@ the last success.
 
 Store state fields are signals. `setState()` checks every key before changing
 anything, then updates the changed signals. Store subscribers are notified
-through a microtask queue, while core effects still run synchronously. That
+through a microtask queue, while core effects still run synchronously. The queue
 batches several writes into one subscriber notification without delaying the
 reactive graph.
 

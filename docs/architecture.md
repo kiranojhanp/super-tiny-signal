@@ -1,8 +1,8 @@
 # Architecture and packaging
 
-This page explains how the package is put together: one runtime, optional
-layers, and how the entry points share code. Read it when you need to understand
-bundling, cross-entry behavior, or the size budget.
+Read this page when you need to understand bundling, cross-entry behavior, or
+the size budget. It covers how the runtime, optional layers, and entry points
+fit together.
 
 Super Tiny Signal is one reactive graph with optional layers on top. Signals,
 computed values, effects, stores, persistence, DOM bindings, React hooks, and
@@ -97,8 +97,8 @@ export { signal } from "./signal-DJmDEbxo.js";
 
 A signal created through `super-tiny-signal` is the same class with the same
 reactive graph as one observed by hooks from `super-tiny-signal/react`, in both
-ESM and CJS. This is covered by `tests/package/cross-entry.test.tsx`, which runs
-after the build in CI.
+ESM and CJS. `tests/package/cross-entry.test.tsx` covers this and runs after the
+build in CI.
 
 Code splitting emits a handful of shared chunks instead of one file per source
 module. In the bundler test, this layout was about 31% smaller by gzip than an

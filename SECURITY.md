@@ -9,7 +9,7 @@
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for security problems.
+Do not open a public issue for security problems.
 
 Use GitHub’s private vulnerability reporting:
 
@@ -17,20 +17,20 @@ https://github.com/kiranojhanp/super-tiny-signal/security/advisories/new
 
 Include:
 
-- affected version
+- the affected version
 - a minimal reproduction
-- expected vs actual behavior
-- any relevant browser/runtime details
+- expected and actual behavior
+- relevant browser and runtime details
 
-We will acknowledge reports as soon as possible and coordinate a fix and
+We will acknowledge your report as soon as possible and coordinate a fix and
 disclosure.
 
 ## Scope
 
 Security-sensitive areas include:
 
-- DOM attribute/text bindings and URL sanitization
+- DOM attribute and text bindings, and URL sanitization
 - persisted state validation and migration
 - prototype pollution through store updates
-- denial-of-service via cyclic or adversarially deep structures
+- denial of service via cyclic or adversarially deep structures
 - supply-chain and release configuration

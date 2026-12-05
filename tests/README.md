@@ -1,7 +1,7 @@
 # Tests
 
-Tests are grouped by what they protect. Run everything with `bun test`, or pick
-the area you are changing:
+Tests are grouped by what they protect. Run everything with `bun test`, or run
+only the area you are changing:
 
 ```bash
 bun test                      # everything
@@ -35,14 +35,14 @@ bun test tests/package        # published package contract and entry points
 
 ## What to expect
 
-- There are no `test.failing(...)` markers. Behavior outside the supported
-  surface is excluded rather than marked as an expected failure.
+- There are no `test.failing(...)` markers. The suite excludes unsupported
+  behavior rather than marking it as an expected failure.
 - `tests/reliability/feature-parity.test.ts` documents the intentional
   boundaries of the core surface.
-- `tests/reliability/signal-effects-edge-cases.test.ts`,
+- Edge-case coverage for signals, effects, the graph, and React hooks lives in
+  `tests/reliability/signal-effects-edge-cases.test.ts`,
   `tests/reliability/graph-integrity.test.ts`, and
-  `tests/react/react-hooks-edge-cases.test.tsx` hold edge-case coverage for
-  signals, effects, the graph, and React hooks.
+  `tests/react/react-hooks-edge-cases.test.tsx`.
 - Memory probes (`tests/performance/fixtures/memory-probe.ts`) run in child
   processes so the runner’s retained frames don’t skew heap numbers. They use
   `Bun.gc(true)` with a 32 MB budget.

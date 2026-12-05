@@ -1,8 +1,9 @@
 # Devtools
 
-`super-tiny-signal/devtools` is an optional debugging entry. It records what
-your signals, stores, effects, and batches are doing, and can send named actions
-to Redux DevTools. Keep it out of production bundles.
+`super-tiny-signal/devtools` is an optional debugging entry. It records signal,
+store, effect, and batch activity, and can send named actions to Redux DevTools.
+Read this page when you want to inspect updates at runtime or wire the library
+into Redux DevTools. Keep the entry out of production bundles.
 
 The root entry never imports it, so builds that do not import it ship no
 devtools code. Gate the import behind a development check.
@@ -31,9 +32,9 @@ import {
 
 ## Event bus
 
-The bus is available on `window.__SUPER_TINY_SIGNAL__` (or `globalThis` in
-non-browser runtimes). It keeps the last 1,000 events and sends each new event
-to every subscriber.
+Subscribe to the bus to observe events as they happen. It is available on
+`window.__SUPER_TINY_SIGNAL__` (or `globalThis` in non-browser runtimes), keeps
+the last 1,000 events, and sends each new event to every subscriber.
 
 ```ts
 import { getDevtoolsBus } from "super-tiny-signal/devtools";
@@ -99,8 +100,8 @@ increment();
 ```
 
 Use the returned store. Actions defined in the original initializer still work,
-but only calls through the returned `setState` or `store.action(...)` are named
-in devtools events.
+but devtools names only the calls that go through the returned `setState` or
+`store.action(...)`.
 
 ### Redux DevTools
 
@@ -112,17 +113,17 @@ dependency is added; the extension is detected at runtime.
 const store = devtools(base, { name: "counter" });
 ```
 
-The browser extension can be a callable store enhancer with a `.connect` method
-or a plain object with the same method. Both shapes are accepted, so the
-integration works with the real extension and with test doubles.
+The extension can be a callable store enhancer with a `.connect` method or a
+plain object with the same method. The integration accepts both shapes, so it
+works with the real extension and with test doubles.
 
 If DevTools shows **"No store found"**, check that:
 
-- the Redux DevTools extension is installed and enabled for the tab you are
-  inspecting (not a different window or iframe); reload the page after
-  installing or enabling it,
-- `devtools(base, { name })` actually ran and you are using the returned store,
-- the import is not hidden behind a bundler-specific flag such as
+- Confirm the Redux DevTools extension is installed and enabled for the tab you
+  are inspecting (not a different window or iframe), then reload the page after
+  installing or enabling it.
+- Confirm `devtools(base, { name })` ran and you are using the returned store.
+- Confirm the import is not hidden behind a bundler-specific flag such as
   `import.meta.env?.DEV` when your bundler does not define `import.meta.env`.
 
 The connection supports the standard Redux DevTools controls:
@@ -133,8 +134,8 @@ The connection supports the standard Redux DevTools controls:
 - `PAUSE_RECORDING`
 
 Replay applies state through the underlying store without recording it as a new
-action. Call `store.devtools.cleanup()` to unsubscribe from the extension and
-hydration listeners and stop recording:
+action. To stop recording and unsubscribe from the extension and hydration
+listeners, call `store.devtools.cleanup()`:
 
 ```ts
 const store = devtools(base, { name: "counter" });
@@ -183,7 +184,7 @@ passed. Each inspector returns a disposer.
 
 If a store uses `persist()`, `devtools(store, ...)` subscribes to its hydration
 lifecycle and emits `hydration:start` / `hydration:finish` events. Attach
-devtools synchronously after creating the store so the events are observed.
+devtools synchronously after creating the store so it observes the events.
 
 ```ts
 const store = devtools(

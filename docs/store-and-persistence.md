@@ -1,8 +1,8 @@
 # Store and persistence
 
-This guide covers `createStore`, subscriptions, and saving a store with
-`persist`. It starts with a small store and then adds persistence, storage
-adapters, and hydration.
+Build a store with `createStore`, subscribe to changes, and save state with
+`persist`. Start with a small store, then add persistence, storage adapters,
+and hydration.
 
 ## Contents
 
@@ -17,7 +17,7 @@ adapters, and hydration.
 
 ## Creating a store
 
-A store groups state and the functions that change it. Here is a counter:
+A store groups state and the functions that change it. Start with a counter:
 
 ```ts
 import { createStore } from "super-tiny-signal";
@@ -37,11 +37,11 @@ const store = createStore<Counter>((set, get) => ({
 }));
 ```
 
-When the store is created, non-function fields become signals, functions stay
-as actions, and the store is frozen. Each field is typed as a signal, so
+Creating the store turns non-function fields into signals, keeps functions as
+actions, and freezes the store. Each field is typed as a signal, so
 `store.count.value` and `useSignalValue(store.count)` work without casts.
-`createStore<State>()(initializer)` is the inference-friendly form when the
-state type is not written separately. It also gets these methods:
+`createStore<State>()(initializer)` is the inference-friendly form when you do
+not write the state type separately. The store also exposes these methods:
    - `getState()`
    - `getInitialState()`
    - `setState(partial | updater)`
@@ -128,7 +128,7 @@ On startup:
 - It asynchronously asks the storage adapter for the saved value.
 - If nothing is stored, the current state stays in place.
 - If something is stored, it is optionally upgraded, validated, merged, and applied.
-- Hydration finishes successfully or through the error path; either way,
+- Hydration finishes on success or through the error path; either way,
   `hasHydrated()` becomes true.
 
 On each persisted update:
@@ -214,7 +214,7 @@ store.
 
 ## Hydration races and pending updates
 
-Loading saved state is asynchronous. Updates made before it finishes are
+Loading saved state is asynchronous. Updates made before hydration finishes are
 queued:
 
 - If stored state is applied, pending updates replay on top of it.

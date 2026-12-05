@@ -1,8 +1,8 @@
 # Getting started
 
-This guide takes you from an empty project to a working signal. It then adds
-computed values, effects, stores, persistence, and React. Each section is
-self-contained, so jump to the part you need.
+Go from an empty project to a working signal, then add computed values, effects,
+stores, persistence, and React. Each section stands alone, so jump to the part
+you need.
 
 ## Contents
 
@@ -43,7 +43,7 @@ no runtime dependencies. For complete patterns, see
 
 ## Quick start
 
-Here is the whole idea in one file: create a value, derive from it, and watch it
+The whole idea fits in one file: create a value, derive from it, and watch it
 change.
 
 ```ts
@@ -68,7 +68,7 @@ stop();
 
 ## Signals
 
-`signal()` holds one value. Read and write it with `.value`.
+Use `signal()` to hold one value. Read and write it with `.value`.
 
 ```ts
 import { signal } from "super-tiny-signal";
@@ -80,7 +80,7 @@ console.log(count.value); // 1
 console.log(count.peek()); // 1, without creating a dependency
 ```
 
-You can also destructure a signal into a getter and a setter:
+Destructure a signal into a getter and a setter:
 
 ```ts
 const [read, write] = signal(0);
@@ -89,7 +89,7 @@ write((previous) => previous + 1);
 console.log(read()); // 1
 ```
 
-You can pass a custom equality function and a name for debugging:
+Pass a custom equality function and a name for debugging:
 
 ```ts
 const user = signal(
@@ -101,7 +101,7 @@ const user = signal(
 );
 ```
 
-Use `update()` for an updater and `trigger()` after an in-place mutation:
+Use `update()` to apply an updater and `trigger()` after an in-place mutation:
 
 ```ts
 const items = signal([1, 2]);
@@ -111,7 +111,7 @@ items.value.push(4);
 items.trigger(); // dependents re-read the same array
 ```
 
-Use `subscribe()` when you want to observe a single signal:
+Use `subscribe()` to observe a single signal:
 
 ```ts
 const stop = count.subscribe((value) => {
@@ -123,9 +123,9 @@ stop();
 
 ## Computed values
 
-`computed()` derives a value from other signals. It is lazy and read-only: it
-recalculates when you read it after one of its inputs changed. `derived()`
-returns the same idea as a callable function.
+Use `computed()` to derive a value from other signals. It is lazy and
+read-only: it recalculates when you read it after an input changes. `derived()`
+returns the same behavior as a callable function.
 
 ```ts
 import { signal, computed, derived } from "super-tiny-signal";
@@ -141,15 +141,15 @@ console.log(doubledFn()); // 2
 
 Computed options:
 
-- The compute function receives its previous committed value, so you can return
-  it to keep object identity when a derived object is equivalent.
+- The compute function receives its previous committed value, so return it to
+  keep object identity when a derived object is equivalent.
 - `equals(previous, next)` keeps the previous value and version when the two are equal.
 - `eager: true` keeps the computed warm instead of waiting for a read.
 - `unobserved()` runs when the computed loses its last observer.
 - `refresh()` forces a recomputation; observers rerun only when the value changes.
 
-A computed detaches from its sources when its last observer is disposed; the
-cached value stays and the next read recomputes. `computed.dispose()` releases
+A computed detaches from its sources when its last observer is disposed. The
+cached value stays, and the next read recomputes. `computed.dispose()` releases
 an unobserved eager or direct-read computed immediately.
 
 Writing to a computed throws. If a computed keeps calling itself, the runtime
@@ -157,8 +157,8 @@ stops at 1,024 frames with a clear error instead of overflowing the stack.
 
 ## Effects and scheduling
 
-An effect runs once right away, remembers which signals it read, and runs again
-as soon as one of them changes. Delivery is synchronous.
+An effect runs once immediately and records the signals it reads. When one of
+them changes, it runs again. Delivery is synchronous.
 
 ```ts
 import { signal, effect } from "super-tiny-signal";
@@ -173,7 +173,7 @@ count.value = 1; // effect runs synchronously
 stop();
 ```
 
-Group writes with `batch()`. The callback result is returned.
+Group writes with `batch()`, which returns the callback result.
 
 ```ts
 import { batch, signal } from "super-tiny-signal";
@@ -189,15 +189,15 @@ batch(() => {
 
 - `untracked(fn)` reads signals without recording dependencies.
 - `action(fn)` batches writes and runs reads untracked.
-- Effect disposers also implement `Symbol.dispose`.
+- Effect disposers implement `Symbol.dispose`.
 - `flushEffects()` is internal; there is no public promise to await for normal
   effect delivery.
 
 ## Ownership and cleanup
 
-Each effect run owns what it creates. A nested effect and every `onCleanup()`
+Each effect run owns what it creates. Nested effects and every `onCleanup()`
 callback registered during the run are disposed before the next run and when
-the effect is stopped.
+the effect stops.
 
 ```ts
 import { effect, onCleanup, signal } from "super-tiny-signal";
@@ -213,7 +213,7 @@ delay.value = 500; // the old interval is cleared before the new run
 stop();            // the last interval is cleared too
 ```
 
-Use `createRoot()` when a group of effects and cleanups should live together
+Use `createRoot()` to group effects and cleanups that should live together
 without being tied to a component:
 
 ```ts
@@ -232,14 +232,14 @@ const dispose = createRoot((dispose) => {
 dispose();
 ```
 
-`onCleanup()` must be called inside an effect run or a `createRoot()` callback.
-For code that runs later, capture an owner with `getOwner()` and re-enter it
-with `runWithOwner(owner, fn)`.
+Call `onCleanup()` inside an effect run or a `createRoot()` callback. For code
+that runs later, capture an owner with `getOwner()` and re-enter it with
+`runWithOwner(owner, fn)`.
 
 ## Async computed values
 
-`asyncComputed()` runs an async function and gives you signals for its value,
-status, and error.
+Use `asyncComputed()` to run an async function and expose its value, status,
+and error as signals.
 
 ```ts
 import { signal, asyncComputed } from "super-tiny-signal";
@@ -266,9 +266,9 @@ user.abort();                  // cancel the in-flight run
 await user.refresh();          // start a new run and wait for it to settle
 ```
 
-Only signals read before the first `await` are tracked. A newer run aborts the
-old one through its `AbortSignal`; stale results are ignored, and the last
-successful value stays visible. Options are `initialValue`, `equals`, and an
+The runtime tracks only signals read before the first `await`. A newer run
+aborts the old one through its `AbortSignal`, ignores stale results, and keeps
+the last successful value visible. Options are `initialValue`, `equals`, and an
 external `signal`. Call `user.dispose()` to stop tracking entirely.
 
 Use `until()` to wait for a reactive condition:
@@ -285,8 +285,8 @@ await ready;
 
 ## Framework-agnostic hooks
 
-These helpers give you `useState`, `useMemo`, and `useEffect` without a
-framework. Import them from `super-tiny-signal/hooks`:
+Use `useState`, `useMemo`, and `useEffect` without a framework. Import them
+from `super-tiny-signal/hooks`:
 
 ```ts
 import { useState, useMemo, useEffect } from "super-tiny-signal/hooks";
@@ -302,15 +302,15 @@ setCount((previous) => previous + 1);
 stop();
 ```
 
-`.value` is the main API. Tuple destructuring and callable getters are also
-supported. See [API shape](reactivity.md#api-shape-value-is-standard).
+`.value` is the main API. The library also supports tuple destructuring and
+callable getters. See [API shape](reactivity.md#api-shape-value-is-standard).
 
 ## Vanilla DOM helpers
 
-`bindText`, `bindAttr`, and `on` keep DOM nodes in sync with signals. Bindings
-and listeners are cleaned up automatically when a node is removed from the
-document. For a custom binding, `effectOn(node, fn)` runs an effect for as long
-as the node is connected.
+`bindText`, `bindAttr`, and `on` keep DOM nodes in sync with signals. The
+helpers clean up bindings and listeners automatically when a node is removed
+from the document. For a custom binding, call `effectOn(node, fn)` to run an
+effect for as long as the node is connected.
 
 ```ts
 import { signal, bindText, bindAttr, on } from "super-tiny-signal";
@@ -373,14 +373,14 @@ const unsubscribe = store.subscribe(
 );
 ```
 
-Store notifications are batched into a microtask, so several writes in one tick
+The store batches notifications into a microtask, so several writes in one tick
 produce one notification. Read a field directly with `store.count.value` when
 you need the latest value immediately, or destructure it with
 `const [read] = store.count`.
 
 ## Persistence
 
-`persist` saves a store and restores it on the next visit.
+Use `persist` to save a store and restore it on the next visit.
 
 ```ts
 import { createStore, persist, createJSONStorage } from "super-tiny-signal";
@@ -414,7 +414,7 @@ validation, IndexedDB, and error handling.
 
 ## React
 
-The React adapter uses normal hooks; no build transform is needed.
+The React adapter uses normal hooks, so it needs no build transform.
 
 ```tsx
 import { signal } from "super-tiny-signal";

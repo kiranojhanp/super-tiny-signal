@@ -1,8 +1,9 @@
 # TC39 signals proposal position
 
-The [TC39 signals proposal](https://github.com/tc39/proposal-signals) is at
-**Stage 1** (checked 2026). It is a design exploration, not a stable language
-feature: the proposal may still change its primitive shape, watcher API, and
+This page states where `super-tiny-signal` stands on the
+[TC39 signals proposal](https://github.com/tc39/proposal-signals), which is at
+**Stage 1** (checked 2026). The proposal is a design exploration, not a stable
+language feature: it may still change its primitive shape, watcher API, and
 semantics.
 
 ## Library position
@@ -38,11 +39,12 @@ library's public objects.
 
 ## Why not adopt the draft names now
 
-The proposal is explicitly at an early stage. A draft can change from `.get()` /
+The proposal is at an early stage. A draft can change from `.get()` /
 `.set()` accessors to a different surface, change watcher notification timing,
 or leave computed semantics to hosts. Committing to those names now would
 create a rename burden for no runtime gain. `.value` remains the standard
-super-tiny-signal API; tuple and callable forms are documented alternate helpers.
+super-tiny-signal API; tuple and callable forms are documented alternate
+helpers.
 
 If you are experimenting with native signals, keep the boundary at your
 application edge and convert explicitly. The internal graph does not depend on

@@ -2,7 +2,7 @@
   "module": "./dist/index.js",
   "name": "super-tiny-signal",
   "version": "0.2.3",
-  "description": "One reactive graph for signals, computed values, and stores, with optional React bindings, persistence, and devtools.",
+  "description": "Reactive state for TypeScript: signals, stores, and React bindings in one small runtime, with optional persistence and devtools.",
   "homepage": "https://github.com/kiranojhanp/super-tiny-signal#readme",
   "bugs": "https://github.com/kiranojhanp/super-tiny-signal/issues",
   "repository": {
@@ -50,11 +50,16 @@
   "keywords": [
     "signals",
     "reactive",
+    "reactivity",
     "state-management",
     "store",
+    "computed",
+    "effects",
     "react",
     "typescript",
-    "persistence"
+    "persistence",
+    "ssr",
+    "devtools"
   ],
   "devDependencies": {
     "@legendapp/state": "3.0.0-next.1",

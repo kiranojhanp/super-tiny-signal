@@ -2,20 +2,20 @@
 
 # super-tiny-signal
 
-**Simple state management for TypeScript.**
+**Reactive state for TypeScript, without the boilerplate.**
 
 [![npm version](https://img.shields.io/npm/v/super-tiny-signal.svg?style=flat)](https://www.npmjs.com/package/super-tiny-signal)
 [![CI](https://github.com/kiranojhanp/super-tiny-signal/actions/workflows/ci.yml/badge.svg)](https://github.com/kiranojhanp/super-tiny-signal/actions/workflows/ci.yml)
 [![types included](https://img.shields.io/badge/types-included-3178c6?style=flat)](https://www.npmjs.com/package/super-tiny-signal)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
 
-[Quick start](#quick-start) · [React](#react) · [Stores](#stores) · [Compare](#how-it-compares) · [Documentation](docs/README.md) · [Benchmarks](benchmarks/README.md)
+[Install](#install) · [Quick start](#quick-start) · [React](#react) · [Stores](#stores) · [Compare](#how-it-compares) · [Documentation](docs/README.md) · [Benchmarks](benchmarks/README.md)
 
 </div>
 
 ---
 
-A small TypeScript library for managing app state. Create a value, and anything that uses it updates automatically when it changes. Start with a single signal, then add stores, React hooks, persistence, or devtools only when you need them. Zero dependencies.
+Create a signal. Anything that reads it updates automatically when the value changes. Start with one signal, then add stores, React hooks, persistence, or devtools only when you need them. Zero runtime dependencies. One shared runtime across every entry point.
 
 ```ts
 const count = signal(0);
@@ -25,12 +25,12 @@ count.value = 1;                        // logs 1
 
 ## Why use it?
 
-- **Everything works together.** Signals, computed values, effects, and stores all run on the same system. A signal you create with the basic API works directly with the React hooks, with no conversion step.
-- **Only what changed updates.** In React, you can subscribe a component to a single store field with `useSignalValue(store.field)`. Components that don't use that field are left alone.
-- **Stores without a second way of thinking.** Selectors, persistence, hydration, SSR, and devtools all build on the same signal-backed fields, so there's nothing new to learn.
-- **Only ship what you use.** The core doesn't depend on React. Stores, persistence, DOM helpers, hooks, React, and devtools are separate imports, so you only bundle the parts you import.
-- **Numbers you can check.** Benchmarks use each library's own API, publish how they were run, and call a tie a tie.
-- **No runtime dependencies.** Ships as both ESM and CommonJS, with TypeScript types for each.
+- **One system, not a stack of adapters.** Signals, computed values, effects, and stores share a single runtime. A signal from the core API works directly with the React hooks, with no conversion step.
+- **Update only what changed.** In React, subscribe a component to one store field with `useSignalValue(store.field)`. Components that don't read that field don't re-render.
+- **One mental model for stores.** Selectors, persistence, hydration, SSR, and devtools build on the same signal-backed fields, so there's nothing new to learn.
+- **Ship only what you import.** The core has no React dependency. Stores, persistence, DOM helpers, hooks, React, and devtools are separate entries, so you bundle only the layers you use.
+- **Benchmarks you can reproduce.** Each library uses its own API, the method is published, and a tie is called a tie.
+- **No runtime dependencies.** Ships as ESM and CommonJS, with TypeScript types for each.
 
 ## Install
 
@@ -38,7 +38,7 @@ count.value = 1;                        // logs 1
 npm install super-tiny-signal
 ```
 
-Only install React if you want the React adapter:
+Using the React adapter? Install React too:
 
 ```bash
 npm install react react-dom
@@ -72,7 +72,7 @@ For how dependencies are tracked, how updates are batched, and how to clean up, 
 
 ## React
 
-Use a signal in a component with `useSignalValue` (to read it) and `useSetSignal` (to change it):
+Read and write a signal in a component with `useSignalValue` and `useSetSignal`. No Babel transform or `useSignals()` call is needed:
 
 ```tsx
 import { signal } from "super-tiny-signal";
@@ -159,7 +159,7 @@ In React, `useAsyncComputed(fn, options?)` returns `{ value, pending, error, ref
 
 ## How it compares
 
-Here is the same counter in other popular libraries, so you can see the difference. The code is simplified, so check each library's docs for the latest API.
+See the same counter in three popular libraries. The code is simplified, so check each library's docs for the latest API.
 
 ### Zustand
 
@@ -267,11 +267,11 @@ A Jotai atom is a recipe. The value itself lives in a store, and you read it thr
 - **You only need signals, and you use Preact.** Preact Signals core is 1.69 kB gzipped and plugs into Preact directly.
 - **You like building state out of many small atoms.** Jotai is designed for that style.
 
-If you want signals and a store in one package, with React hooks that need no build setup, that is what this library is for.
+If you want signals and a store in one package, with React hooks that need no build setup, this is the library for you.
 
 ## Performance
 
-Numbers are milliseconds; lower is better. Bold marks the fastest result in each row, and a dash means the library does not provide that primitive or is not part of the comparison. These are deliberately small loops, not frame budgets. See [what each row means in practice](benchmarks/README.md#what-each-benchmark-means-in-a-real-app) and [how the numbers were produced](benchmarks/README.md#how-we-measured) before drawing conclusions.
+Numbers are milliseconds; lower is better. Bold marks the fastest result in each row, and a dash means the library doesn't provide that primitive or isn't part of the comparison. These are deliberately small loops, not frame budgets. See [what each row means in practice](benchmarks/README.md#what-each-benchmark-means-in-a-real-app) and [how the numbers were produced](benchmarks/README.md#how-we-measured) before drawing conclusions.
 
 | Test | super-tiny-signal | Preact Signals | Zustand | Jotai | Legend-State |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -315,13 +315,21 @@ bun run examples:typecheck
 | [Benchmarks](benchmarks/README.md) | How they were run, full results, and charts |
 | [Tests](tests/README.md) | Reliability, security, performance, React, and package tests |
 
+## Start building
+
+```bash
+npm install super-tiny-signal
+```
+
+Build one screen with a signal, a computed value, and a store field. The [quick start](#quick-start) walks through the core API, and the [examples](examples) show the full wiring.
+
 ## Contributing
 
-Contributions are welcome. To work on the library, clone the repository, install its dependencies, and run the test suite before you open a pull request. The [tests guide](tests/README.md) explains what each group of tests covers, and the [architecture guide](docs/architecture.md) shows how the code is organized.
+Contributions are welcome. Clone the repository, install dependencies, and run the test suite before you open a pull request. The [tests guide](tests/README.md) explains what each group of tests covers, and the [architecture guide](docs/architecture.md) shows how the code is organized.
 
 ## Credits & license
 
-Released under the MIT license. The API design and behavior were shaped by these projects:
+Released under the MIT license. The API design and behavior draw on these projects:
 
 - [Reflex](https://github.com/volynetstyle/reflex-quant): graph-based reactive engine that tracks versions
 - [Preact Signals](https://github.com/preactjs/signals): how async computed values and effects are managed

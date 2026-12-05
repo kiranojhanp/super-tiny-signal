@@ -1,7 +1,8 @@
 # Benchmarks: where super-tiny-signal wins, and where it doesn't
 
-Same machine. Same workloads. Each library using its own public API. No
-adapters, no shims, no missing features filled in by hand.
+Every library runs on the same machine, against the same workloads, through its
+own public API. No adapters, no shims, and no missing features filled in by
+hand.
 
 This page gives you the raw numbers, explains what each benchmark means in a
 real app, and tells you when another library is the better choice.
@@ -48,9 +49,9 @@ for (let i = 0; i < 1_000_000; i++) {
 }
 ```
 
-Each library does the same logical work with its own API. Creating the signal,
-building a graph, and registering listeners happen before the timer starts.
-The loop is what gets measured.
+Each library does the same logical work through its own API. Signal creation,
+graph building, and listener registration happen before the timer starts. The
+loop is what gets measured.
 
 The loops are deliberately extreme. They isolate one cost so it is visible;
 they are not frame budgets. Use the table below to translate a row into an app
@@ -79,7 +80,7 @@ shape you recognize.
 
 The first table measures one value written and read in a tight loop. The next
 table measures the cost of subscribing, disposing, and delivering plain
-callbacks. None of these callbacks track what they read.
+callbacks. These callbacks do not track what they read.
 
 | Library | API exercised | Time (ms) | Per write + read (ns) |
 | --- | --- | ---: | ---: |
@@ -92,7 +93,7 @@ callbacks. None of these callbacks track what they read.
 Because the loop runs 1,000,000 times, 1 ms of total time equals 1 ns per
 iteration; the two numeric columns match by construction.
 
-These are the normal ways to write one value in each library, not five
+Each library uses its normal way to write one value; these are not five
 implementations of the same instruction. A signal write is a property
 assignment. A Zustand write replaces the state object and wakes its listeners.
 A Jotai write goes through a store and an atom graph. A Legend-State write goes
@@ -107,31 +108,30 @@ changes:
 | one listener ×10,000 writes (10k flushes) | 1.09 | **0.53** | 0.66 | 7.52 | 5.74 |
 | 1,000 listeners ×100 writes (100 flushes) | **0.67** | 4.22 | 1.07 | 2.66 | 2.84 |
 
-The two listener rows do not perform the same amount of work. The
-single-listener row performs 10,000 writes and delivers 10,000 callbacks, with
-one flush per write. The 1,000-listener row performs 100 writes and delivers
-100,000 callbacks, with one flush fanning out to 1,000 listeners. The
-many-listener row amortizes flush overhead across more deliveries, which is why
-its per-callback number is lower. Compare libraries within a row, not the two
-rows against each other.
+The two listener rows do different amounts of work. The single-listener row
+performs 10,000 writes and delivers 10,000 callbacks, with one flush per write.
+The 1,000-listener row performs 100 writes and delivers 100,000 callbacks, with
+one flush fanning out to 1,000 listeners. The many-listener row amortizes flush
+overhead across more deliveries, which is why its per-callback number is lower.
+Compare libraries within a row, not the two rows against each other.
 
-Zustand is fastest when you add and remove listeners; a listener is a set
+Zustand is fastest at adding and removing listeners: each listener is a set
 insert and a set delete. Preact Signals is fastest for a single listener, even
 though its `subscribe()` is implemented with a signal effect internally.
 super-tiny-signal wins when one write has to reach many listeners: one flush
 walks the whole list.
 
-The trade-off is visible in the one-listener row. super-tiny-signal runs the
-callback immediately when you subscribe and wraps delivery in error handling.
-That costs it the single-listener race, but makes one-to-many delivery cheap.
+The trade-off shows in the one-listener row. super-tiny-signal runs the
+callback immediately on subscribe and wraps delivery in error handling. That
+costs it the single-listener race but makes one-to-many delivery cheap.
 Within the 1,000-listener row, it spends about **6.7 ns per notification**,
 versus **10.7 ns** for Zustand and **42.2 ns** for Preact Signals.
 
 ## Effects
 
 An effect is heavier than a plain listener. It runs immediately, records the
-signals it reads, and runs again when one of them changes. Zustand and Jotai do
-not expose this primitive, so their cells are blank rather than filled with a
+signals it reads, and runs again when one changes. Zustand and Jotai do not
+expose this primitive, so their cells stay blank rather than filled with a
 hand-built substitute.
 
 | Task | super-tiny | Preact Signals | Legend-State |
@@ -148,8 +148,8 @@ band. Legend-State’s observable effects carry more bookkeeping per node.
 
 Only super-tiny-signal and Zustand have a comparable store API: a state object,
 partial updates, whole-state reads, selectors, and plain listeners. Jotai is
-atom-based and Legend-State is observable-based, so there is no like-for-like
-row. These numbers tell you what the store adds on top of the signal layer.
+atom-based and Legend-State is observable-based, so neither gets a like-for-like
+row. These numbers show what the store adds on top of the signal layer.
 
 | Task | super-tiny | Zustand |
 | --- | ---: | ---: |
@@ -183,8 +183,8 @@ subscriber errors.
 Computed values are where dependency tracking earns its keep. These rows build
 large graphs on purpose: a 100-step chain, a 1,000-step chain, and a 100-way
 diamond. Zustand has no built-in computed value or batch primitive, and Jotai
-has no batch primitive in the tested version. Those cells stay blank rather
-than getting custom code.
+has no batch primitive in the tested version. Those cells stay blank instead of
+getting custom code.
 
 | Task | super-tiny | Preact Signals | Jotai | Legend-State |
 | --- | ---: | ---: | ---: | ---: |
@@ -211,10 +211,10 @@ in super-tiny-signal; points above are faster in Preact Signals.*
 
 ## React
 
-This test asks a simpler question: when 1,000 components are already on screen,
-what does one update cost? It mounts the tree, excludes mount time, then applies
-100 updates. Every variant rendered exactly 100 components during the update
-phase, so no one is winning by skipping work.
+This test asks a simpler question: once 1,000 components are on screen, what
+does one update cost? It mounts the tree, excludes mount time, then applies 100
+updates. Every variant rendered exactly 100 components during the update phase,
+so none wins by skipping work.
 
 | Library | Path | Update phase (ms) | Run range (ms) | Renders |
 | --- | --- | ---: | ---: | ---: |
@@ -289,7 +289,7 @@ Treat these numbers as relative costs, not frame budgets.
 
 ## Why the comparison is fair
 
-Benchmarks are easy to rig. These rules keep the comparison honest.
+Benchmarks are easy to rig, so these rules keep the comparison honest.
 
 1. **Same job for every library.** Each one performs the listed number of
    writes, reads, subscriptions, or updates. No library gets a smaller loop.
@@ -303,9 +303,9 @@ Benchmarks are easy to rig. These rules keep the comparison honest.
    Legend-State’s plain path uses `onChange`; its tracked path uses `observe`.
    Preact’s `signal.subscribe` is effect-based internally; that is the
    library’s own implementation, not an adapter.
-5. **Set up outside the timer.** Graphs are built and subscribers are created
-   before measurement. Lifecycle rows are the exception: there, creating and
-   disposing is the task.
+5. **Set up outside the timer.** The harness builds graphs and creates
+   subscribers before measurement. Lifecycle rows are the exception: there,
+   creating and disposing is the task.
 6. **Check the work.** Write loops check their sums. Chains and diamonds check
    the final value and assert that the observer ran once per write. React
    variants assert 100 update renders. Dead-code elimination cannot hide.
@@ -381,7 +381,7 @@ The native command runs through `scripts/bench-native.mjs`, which sets
 through `scripts/bench-react.mjs`, which sets `NODE_ENV=development` so `act()`
 is available.
 
-Override the native budget when you want a longer or shorter run:
+Override the native budget for a longer or shorter run:
 
 ```bash
 BENCH_ROUNDS=7 BENCH_TIME=2000 BENCH_WARMUP=500 \

@@ -1,7 +1,7 @@
 # Advanced examples
 
-These recipes show common patterns built on the public API. Copy the one you
-need, then follow the linked guide for the lifecycle details.
+Copy a working pattern from these recipes, then follow the linked guide for
+lifecycle details. Each recipe builds on the public API.
 
 ## Table of contents
 
@@ -40,9 +40,8 @@ function renderResults() {
 }
 ```
 
-Reading `query.value` before the first `await` is what makes the computation
-re-run when the query changes. Call `search.dispose()` when the feature is torn
-down.
+Read `query.value` before the first `await` so the computation re-runs when the
+query changes. Call `search.dispose()` when the feature is torn down.
 
 ## Persisted settings with upgrades
 

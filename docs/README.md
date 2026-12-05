@@ -1,8 +1,7 @@
 # Documentation
 
-This is the map for super-tiny-signal. Pick the task you want to do; each guide
-is self-contained. When you need the internals, the reference pages explain how
-the runtime works.
+Pick the task you want to do. Each guide is self-contained. When you need the
+internals, the reference pages explain how the runtime works.
 
 ## Start here
 
@@ -30,7 +29,7 @@ the runtime works.
 
 ## Reference
 
-- [Architecture and packaging](architecture.md) — one runtime, modules, code
+- [Architecture and packaging](architecture.md) — the runtime, its modules, code
   splitting, declarations, and the size budget.
 - [Reactivity internals](reactivity.md) — dependency tracking, version checks,
   batching, computed cutoffs, snapshot invalidation, and listener delivery.
@@ -48,9 +47,9 @@ the runtime works.
 
 ## The short version
 
-- `signal.value` holds a value and reads it back.
-- `effect` runs now and runs again when a signal it read changes.
+- `signal.value` stores a value and reads it back.
+- `effect` runs immediately, then again whenever a signal it read changes.
 - `computed` is lazy and read-only; it recalculates when read after a change.
 - `asyncComputed` keeps the last successful value and cancels the old request.
-- Stores are state plus functions, backed by signals.
+- Stores combine state with functions, backed by signals.
 - React hooks live in `super-tiny-signal/react`; devtools are opt-in.
