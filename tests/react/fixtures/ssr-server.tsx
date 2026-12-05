@@ -1,4 +1,7 @@
-import { renderToString } from "react-dom/server";
+import {
+  renderToReadableStream,
+  renderToString,
+} from "react-dom/server";
 
 import { createStore } from "../../../src/store/createStore.js";
 import { persist } from "../../../src/persist/persist.js";
@@ -32,8 +35,16 @@ function request(snapshot: { count: number; id: string }) {
 const first = request({ count: 1, id: "a" });
 const second = request({ count: 2, id: "b" });
 
-const htmlA = renderToString(first.element);
-const htmlB = renderToString(second.element);
+// Start both server renders before either stream is consumed, so the requests
+// genuinely overlap in the React server runtime.
+const [streamA, streamB] = await Promise.all([
+  renderToReadableStream(first.element),
+  renderToReadableStream(second.element),
+]);
+const [htmlA, htmlB] = await Promise.all([
+  new Response(streamA).text(),
+  new Response(streamB).text(),
+]);
 
 console.log(`A:${htmlA}`);
 console.log(`B:${htmlB}`);
