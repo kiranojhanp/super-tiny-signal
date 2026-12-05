@@ -409,11 +409,16 @@ React hooks and helpers are exported from `super-tiny-signal/react`.
 
 ## Next steps
 
-- [React integration](react.md) — hooks, Provider, async values, SSR, and Suspense.
-- [Store and persistence](store-and-persistence.md) — selectors, adapters, hydration, and lifecycle.
-- [Reactivity internals](reactivity.md) — how tracking, batching, and snapshots work.
-- [Devtools](devtools.md) — event bus, inspectors, and Redux time travel.
-- [Architecture and packaging](architecture.md) — entry points, code splitting, and size budget.
+- [Documentation home](README.md) — task-oriented index for the whole project.
+- [React integration](react.md) — Provider, selectors, fine-grained field reads, `useAsyncComputed`, `toPromise`, Suspense, and per-request SSR.
+- [Store and persistence](store-and-persistence.md) — selectors, adapters, hydration, cached snapshots, and lifecycle.
+- [Advanced examples](advanced-examples.md) — async request state, persisted settings, batched actions, selectors, Suspense, SSR, DOM bindings, and cross-store composition.
+- [Reactivity internals](reactivity.md) — dependency tracking, scheduling, snapshot invalidation, listener delivery, and computed cutoffs.
+- [Devtools](devtools.md) — event bus, signal/computed inspectors, and Redux DevTools time travel.
+- [Architecture and packaging](architecture.md) — entry points, code splitting, declarations, one runtime, and the size budget.
+- [TC39 signals position](signals-proposal.md) — proposal status and the adapter policy.
+- [Migration to 0.1.2](migration/0.1.2.md) — object/tuple API and persistence changes.
+- [Examples](../examples) — runnable `react-vite` and `vanilla` apps.
 
 ## Development
 
