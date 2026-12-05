@@ -1,4 +1,4 @@
-import { effect } from "../core/effect.js";
+import { effectOn } from "./effectOn.js";
 
 type AttrValue = string | number | boolean | null | undefined;
 
@@ -49,7 +49,7 @@ export function bindAttr(
   name: string,
   read: () => AttrValue
 ): () => void {
-  return effect(() => {
+  return effectOn(element, () => {
     const value = read();
     if (value == null || value === false) {
       element.removeAttribute(name);
@@ -63,5 +63,5 @@ export function bindAttr(
     }
 
     element.setAttribute(name, text);
-  }, element);
+  });
 }

@@ -20,7 +20,7 @@ bun test tests/package        # published package contract and entry points
 
 | Directory | What it protects |
 | --- | --- |
-| `tests/core` | Signals and computed values, async start/stop/supersede behavior, batching, actions, effect lifecycle, and regressions |
+| `tests/core` | Signals and computed values, invalidation, async start/stop/supersede behavior, `until`, batching, actions, effect lifecycle, ownership and cleanup, errors, and regressions |
 | `tests/store` | Store creation, snapshot identity, direct writes, updates, subscribers, selector equality, errors, and the listener fast path |
 | `tests/persist` | Persisted-data upgrades, merge, validation, hydration, scheduled saves, and races |
 | `tests/utils` | `deepEqual` and `shallow`, including Date/RegExp/Map/Set and iterables |

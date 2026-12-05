@@ -1,0 +1,92 @@
+{
+  "generatedAt": "2026-12-06",
+  "machine": "Apple M1, 8 GB unified memory",
+  "os": "macOS 27.0.1, arm64",
+  "runtime": "Bun 1.2.19",
+  "native": {
+    "rounds": 5,
+    "measureMs": 1000,
+    "warmupMs": 200,
+    "libraries": [
+      { "key": "sts", "label": "super-tiny" },
+      { "key": "preact", "label": "preact" },
+      { "key": "zustand", "label": "zustand" },
+      { "key": "jotai", "label": "jotai" },
+      { "key": "legend", "label": "legend" }
+    ],
+    "rows": [
+      {
+        "benchmark": "write + read ×1,000,000",
+        "values": { "sts": 1.11, "jotai": 612.07, "zustand": 54.21, "legend": 356.31, "preact": 5.89 }
+      },
+      {
+        "benchmark": "subscribe + dispose ×50,000",
+        "values": { "sts": 6.74, "jotai": 8.76, "zustand": 3.43, "legend": 11.2, "preact": 8.01 }
+      },
+      {
+        "benchmark": "one listener ×10,000 writes",
+        "values": { "sts": 1.09, "jotai": 7.52, "zustand": 0.66, "legend": 5.74, "preact": 0.53 }
+      },
+      {
+        "benchmark": "1,000 listeners ×100 writes",
+        "values": { "sts": 0.67, "jotai": 2.66, "zustand": 1.07, "legend": 2.84, "preact": 4.22 }
+      },
+      {
+        "benchmark": "create + dispose ×10,000 effects",
+        "values": { "sts": 0.83, "legend": 7.77, "preact": 0.8 }
+      },
+      {
+        "benchmark": "1,000 effects ×100 writes",
+        "values": { "sts": 2.54, "legend": 49.17, "preact": 2.62 }
+      },
+      {
+        "benchmark": "store.setState partial ×100,000",
+        "values": { "sts": 5.56, "zustand": 7.22 }
+      },
+      {
+        "benchmark": "store.getState ×1,000,000",
+        "values": { "sts": 3.84, "zustand": 0.32 }
+      },
+      {
+        "benchmark": "selector notification ×100,000",
+        "values": { "sts": 41.14, "zustand": 8.46 }
+      },
+      {
+        "benchmark": "store 1,000 listeners ×100 writes",
+        "values": { "sts": 1.1, "zustand": 1.08 }
+      },
+      {
+        "benchmark": "computed chain depth=100 ×2,000",
+        "values": { "sts": 4.8, "jotai": 239.12, "legend": 441.19, "preact": 7.37 }
+      },
+      {
+        "benchmark": "computed chain depth=1,000 ×200",
+        "values": { "sts": 6.11, "jotai": 231.81, "legend": 536.24, "preact": 8.87 }
+      },
+      {
+        "benchmark": "diamond width=100 ×1,000",
+        "values": { "sts": 3.17, "jotai": 135.24, "legend": 265.8, "preact": 3.71 }
+      },
+      {
+        "benchmark": "batch 1,000,000 writes",
+        "values": { "sts": 7.35, "legend": 243.32, "preact": 9.01 }
+      }
+    ]
+  },
+  "react": {
+    "components": 1000,
+    "updates": 100,
+    "runs": 15,
+    "results": {
+      "super-tiny useStoreSelector": { "time": 47.2, "min": 40.22, "max": 64.13, "renders": 100, "kind": "broad" },
+      "super-tiny useSignalValue(store.field)": { "time": 25.97, "min": 23.01, "max": 53.77, "renders": 100, "kind": "field" },
+      "Zustand useStore": { "time": 43.27, "min": 39.6, "max": 57.08, "renders": 100, "kind": "broad" },
+      "Legend-State useSelector": { "time": 26.84, "min": 21.39, "max": 39.09, "renders": 100, "kind": "field" },
+      "Jotai useAtomValue": { "time": 23.84, "min": 21.14, "max": 28.11, "renders": 100, "kind": "field" },
+      "control: super-tiny useSyncExternalStore": { "time": 43.08, "min": 37.06, "max": 51.13, "renders": 100, "kind": "control" },
+      "control: super-tiny hook on Zustand store": { "time": 44.47, "min": 38.89, "max": 51.55, "renders": 100, "kind": "control" },
+      "control: Zustand hook on super-tiny store": { "time": 43.4, "min": 35.4, "max": 69.19, "renders": 100, "kind": "control" },
+      "control: super-tiny field signal, direct write": { "time": 27.72, "min": 24.27, "max": 32.71, "renders": 100, "kind": "field" }
+    }
+  }
+}

@@ -11,6 +11,7 @@ self-contained, so jump to the part you need.
 - [Signals](#signals)
 - [Computed values](#computed-values)
 - [Effects and scheduling](#effects-and-scheduling)
+- [Ownership and cleanup](#ownership-and-cleanup)
 - [Async computed values](#async-computed-values)
 - [Framework-agnostic hooks](#framework-agnostic-hooks)
 - [Vanilla DOM helpers](#vanilla-dom-helpers)
@@ -100,6 +101,16 @@ const user = signal(
 );
 ```
 
+Use `update()` for an updater and `trigger()` after an in-place mutation:
+
+```ts
+const items = signal([1, 2]);
+
+items.update((previous) => [...previous, 3]);
+items.value.push(4);
+items.trigger(); // dependents re-read the same array
+```
+
 Use `subscribe()` when you want to observe a single signal:
 
 ```ts
@@ -130,8 +141,16 @@ console.log(doubledFn()); // 2
 
 Computed options:
 
+- The compute function receives its previous committed value, so you can return
+  it to keep object identity when a derived object is equivalent.
 - `equals(previous, next)` keeps the previous value and version when the two are equal.
 - `eager: true` keeps the computed warm instead of waiting for a read.
+- `unobserved()` runs when the computed loses its last observer.
+- `refresh()` forces a recomputation; observers rerun only when the value changes.
+
+A computed detaches from its sources when its last observer is disposed; the
+cached value stays and the next read recomputes. `computed.dispose()` releases
+an unobserved eager or direct-read computed immediately.
 
 Writing to a computed throws. If a computed keeps calling itself, the runtime
 stops at 1,024 frames with a clear error instead of overflowing the stack.
@@ -174,6 +193,49 @@ batch(() => {
 - `flushEffects()` is internal; there is no public promise to await for normal
   effect delivery.
 
+## Ownership and cleanup
+
+Each effect run owns what it creates. A nested effect and every `onCleanup()`
+callback registered during the run are disposed before the next run and when
+the effect is stopped.
+
+```ts
+import { effect, onCleanup, signal } from "super-tiny-signal";
+
+const delay = signal(1_000);
+
+const stop = effect(() => {
+  const id = setInterval(tick, delay.value);
+  onCleanup(() => clearInterval(id));
+});
+
+delay.value = 500; // the old interval is cleared before the new run
+stop();            // the last interval is cleared too
+```
+
+Use `createRoot()` when a group of effects and cleanups should live together
+without being tied to a component:
+
+```ts
+import { createRoot, effect, onCleanup } from "super-tiny-signal";
+
+const dispose = createRoot((dispose) => {
+  effect(() => {
+    // ...
+  });
+  onCleanup(() => {
+    // ...
+  });
+  return dispose;
+});
+
+dispose();
+```
+
+`onCleanup()` must be called inside an effect run or a `createRoot()` callback.
+For code that runs later, capture an owner with `getOwner()` and re-enter it
+with `runWithOwner(owner, fn)`.
+
 ## Async computed values
 
 `asyncComputed()` runs an async function and gives you signals for its value,
@@ -198,15 +260,28 @@ console.log(user.pending.value);
 console.log(user.settled.value);
 console.log(user.failed.value);
 console.log(user.error.value);
+console.log(user.settlement);  // current run's promise, or undefined
 
 user.abort();                  // cancel the in-flight run
-user.refresh();                // start a new run without a dependency change
+await user.refresh();          // start a new run and wait for it to settle
 ```
 
 Only signals read before the first `await` are tracked. A newer run aborts the
 old one through its `AbortSignal`; stale results are ignored, and the last
 successful value stays visible. Options are `initialValue`, `equals`, and an
 external `signal`. Call `user.dispose()` to stop tracking entirely.
+
+Use `until()` to wait for a reactive condition:
+
+```ts
+import { signal, until } from "super-tiny-signal";
+
+const loaded = signal(false);
+const ready = until(() => loaded.value, { timeout: 5_000 });
+
+loaded.value = true;
+await ready;
+```
 
 ## Framework-agnostic hooks
 
@@ -234,7 +309,8 @@ supported. See [API shape](reactivity.md#api-shape-value-is-standard).
 
 `bindText`, `bindAttr`, and `on` keep DOM nodes in sync with signals. Bindings
 and listeners are cleaned up automatically when a node is removed from the
-document.
+document. For a custom binding, `effectOn(node, fn)` runs an effect for as long
+as the node is connected.
 
 ```ts
 import { signal, bindText, bindAttr, on } from "super-tiny-signal";
@@ -368,7 +444,7 @@ Start with the root entry, or import only the layer you need:
 | Import | Contents |
 | --- | --- |
 | `super-tiny-signal` | All framework-agnostic exports |
-| `super-tiny-signal/core` | Signals, computed/async computed, effects, batch, action, equality |
+| `super-tiny-signal/core` | Signals, computed/async computed, effects, ownership, batch, action, equality |
 | `super-tiny-signal/store` | `createStore` and store types |
 | `super-tiny-signal/persist` | `persist` and storage adapters |
 | `super-tiny-signal/dom` | `bindText`, `bindAttr`, `on` |
@@ -399,6 +475,11 @@ import {
   batch,
   untracked,
   action,
+  createRoot,
+  onCleanup,
+  getOwner,
+  runWithOwner,
+  until,
   bindText,
   bindAttr,
   on,

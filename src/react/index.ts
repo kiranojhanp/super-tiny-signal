@@ -29,13 +29,15 @@ import { effect } from "../core/effect.js";
 import { createStore } from "../store/createStore.js";
 import { shallow } from "../utils/shallow.js";
 import type {
+  AbortSignalLike,
   EqualsFn,
   HydrationSignal,
+  ReadonlySignal,
   SetState,
   Store,
 } from "../types/index.js";
 
-type Readable<T> = Signal<T> | Computed<T> | (() => T);
+type Readable<T> = ReadonlySignal<T> | (() => T);
 
 const StoreContext = createContext<Store<unknown> | undefined>(undefined);
 
@@ -196,7 +198,7 @@ export interface UseAsyncComputedResult<T> {
  * the retained last-success value plus pending/error state.
  */
 export function useAsyncComputed<T>(
-  fn: (signal: AbortSignal) => T | PromiseLike<T>,
+  fn: (signal: AbortSignalLike) => T | PromiseLike<T>,
   options?: AsyncComputedOptions<T>
 ): UseAsyncComputedResult<T> {
   const fnRef = useLatest(fn);

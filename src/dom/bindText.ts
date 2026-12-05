@@ -1,7 +1,7 @@
-import { effect } from "../core/effect.js";
+import { effectOn } from "./effectOn.js";
 
 export function bindText(node: Node, read: () => unknown): () => void {
-  return effect(() => {
+  return effectOn(node, () => {
     let text = "";
     try {
       text = String(read() ?? "");
@@ -9,5 +9,5 @@ export function bindText(node: Node, read: () => unknown): () => void {
       // A hostile or broken toString must not tear down the binding.
     }
     node.textContent = text;
-  }, node);
+  });
 }

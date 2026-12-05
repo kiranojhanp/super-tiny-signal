@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `createRoot(dispose => ...)`, `onCleanup()`, `getOwner()`, and
+  `runWithOwner()` for explicit ownership and cleanup.
+- Effects own the nested effects and `onCleanup()` callbacks created during a
+  run. They are disposed before the next run and when the effect is stopped.
+- `isComputed()` and `isSignal()` are exported from the core entry, and
+  `ReadonlySignal<T>` is available as the readable half of a signal.
+- `createStore<State>()(initializer)` as an inference-friendly curried form.
+- `AbortSignalLike` so core declarations no longer require the DOM lib.
+- `signal.update(fn)` and `signal.trigger()` for updater writes and in-place
+  mutations. `computed.refresh()` forces a recomputation.
+- Computed functions now receive their previous committed value, and
+  `computed(..., { unobserved })` runs when the last observer leaves.
+- `asyncComputed.settlement` and a promise-returning `refresh()` so callers can
+  await the run they started.
+- `until(predicate, { timeout, signal })` awaits a reactive condition turning
+  truthy.
+- Structured errors: `ReactiveError` with a stable `code` (`EVALUATION_DEPTH`,
+  `EFFECT_FLUSH`, `LISTENER_FLUSH`, `CYCLE`), `TimeoutError`, and
+  `isCycleError()`. Error recovery no longer depends on message text.
+
+### Changed
+
+- Store fields are now typed as signals: `store.field.value`,
+  `store.field.peek()`, and `useSignalValue(store.field)` typecheck. `getState()`
+  and `getInitialState()` keep returning the plain state object.
+- `setState()` excludes method fields at the type level.
+- Core no longer imports the DOM cleanup registry. `effect()` dropped its
+  `scope?: Node` parameter; use `effectOn(node, fn)` from the DOM entry for a
+  node-scoped effect.
+- Core declarations no longer reference DOM `Node` or `AbortSignal` types, so
+  Node/SSR consumers can typecheck without the DOM lib.
+- Size: a cleanup pass removed dead diagnostics code, unused capacity/metric
+  helpers, error subclasses, and the duplicate `TimeoutError` in core. The
+  root/core entry settles at 11.80 kB minified / 4.16 kB gzip, down from the
+  12.34 kB peak. The listener fast path is retained for many-listener fanout.
+  `./dom` grows by roughly 0.6 kB minified
+  because its bindings now include effect ownership. The baseline was updated.
+
+### Fixed
+
+- `onCleanup()` callbacks and nested effects no longer leak after an effect
+  reruns or is disposed.
+- A computed now detaches from its sources when its last observer is disposed,
+  instead of staying subscribed until the source is collected. The cached value
+  remains; the next read recomputes. `computed.dispose()` releases an
+  unobserved eager or direct-read computed immediately.
+- A computed's custom `equals` now applies after the first run even when the
+  previous value is `undefined`; it previously skipped equality forever in that
+  case.
+
 ## [0.2.3] - 2026-12-05
 
 ### Fixed

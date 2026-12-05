@@ -51,6 +51,9 @@ sequenceDiagram
 - You can destructure a signal into a getter and setter:
   `const [count, setCount] = signal(0)`.
 - `.peek()` reads without creating a dependency.
+- `.update(fn)` writes `fn(current)`.
+- `.trigger()` forces dependents to re-read after an in-place mutation of an
+  array or object, without replacing the value.
 - `.subscribe(fn)` runs immediately and then on every committed change.
 - The default comparison is `Object.is`; pass `{ equals }` to customize it.
 - Signals are marked with `Symbol.for("super-tiny-signal")` so other copies of
@@ -73,6 +76,12 @@ user.value = { id: 1, name: "Grace" }; // no write; ids match
 `effect(fn)` runs immediately and then on every committed dependency change.
 
 - Effects that need to rerun are queued and drained in the same task.
+- Each effect run is an owner. Nested effects and `onCleanup()` callbacks
+  registered during the run are disposed before the next run and when the
+  effect is stopped.
+- `createRoot(fn)` creates an independent owner; `fn` receives a disposer that
+  tears down everything created inside it. `getOwner()` and `runWithOwner()` are
+  available for code that attaches to an owner later.
 - `batch(fn)` holds delivery until the outer batch completes and returns the
   callback’s value.
 - If a batch changes a value and then changes it back, plain signal listeners
@@ -132,13 +141,22 @@ const update = action((next: number) => {
 `computed<T>(fn, options?)` derives a value from other signals.
 `derived<T>(fn)` returns the same idea as a callable function.
 
+- The compute function receives its previous committed value as `prev`, so a
+  derived object can keep its identity when the new value is equivalent.
 - A computed recalculates when you read it after a source changed.
 - Effects that read the computed run only when its committed value changes.
+- `refresh()` forces a recomputation. Observers rerun only if the value changes.
 - `{ equals }` acts as a cutoff: equal values keep the previous value and version.
+  It applies to every run after the first, including when the previous value is
+  `undefined`.
 - Evaluation stops at 1,024 computed frames with a clear depth error instead of
   overflowing the stack.
 - `{ eager: true }` keeps a hidden subscriber so the value stays warm.
+- `{ unobserved }` runs when the computed loses its last observer.
 - Writing to a computed throws (`Cannot set value of a computed signal`).
+- A computed detaches from its sources when its last observer is disposed. The
+  cached value is kept, and the next read recomputes. `dispose()` also releases
+  an unobserved eager or direct-read computed immediately.
 - Errors are stored. The next source change retries, and `value` rethrows until
   a run succeeds.
 
@@ -181,9 +199,13 @@ Lifecycle:
 - `pending` — true while the latest promise is in flight.
 - `settled` — true after the first settlement.
 - `failed` / `error` — latest failure state; `error` clears on success.
+- `settlement` — the current run's stable promise, or `undefined` when idle.
 - `abort()` — abort the in-flight run, keep the last successful value, and leave
   dependency tracking active for a later change or `refresh()`.
-- `refresh()` — start a fresh run even when no tracked dependency changed.
+- `refresh()` — start a fresh run even when no tracked dependency changed, and
+  return a promise that resolves when that run settles.
+- `until(predicate, options?)` — await a reactive condition becoming truthy,
+  with optional `timeout` and abort `signal`.
 - `dispose()` — stop tracking, abort the current run, and ignore late results.
 
 Read signals before the first `await`. Async reads after an await cannot be
@@ -252,6 +274,18 @@ so persistence and selectors observe one committed state per batch.
 `bindText`, `bindAttr`, and `on` register their disposer against the bound node.
 A `MutationObserver` cleans bindings when a node is removed from the document.
 A node that is moved within the same mutation batch keeps its bindings.
+
+## Errors
+
+Runtime guards throw `ReactiveError` with a stable `code`:
+
+- `EVALUATION_DEPTH` — a computed chain passed 1,024 frames.
+- `EFFECT_FLUSH` / `LISTENER_FLUSH` — a delivery loop did not settle.
+- `CYCLE` — reserved for cycle guards in diagnostic builds.
+- `TIMEOUT` — `until()` timed out via `TimeoutError`.
+
+Use `isCycleError(error)` instead of matching message text. Ordinary effect
+failures are still logged and isolated; cycle and flush errors reach the caller.
 
 ## Practical tips
 

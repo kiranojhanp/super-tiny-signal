@@ -1,7 +1,15 @@
 import { batch as runBatch } from "./reactive/scheduler.js";
 import { flushQueue, startWatcher, stopWatcher, createWatcher } from "./reactive/scheduler.js";
 import { untracked as untrackedSignal } from "./reactive/engine.js";
-import { registerNodeCleanup } from "../dom/scopeCleanup.js";
+import {
+  addOwnerCleanup,
+  createOwner,
+  disposeOwner,
+  getOwner,
+  resetOwner,
+  runWithOwner,
+} from "./owner.js";
+import { ReactiveError, isCycleError } from "./errors.js";
 
 export type Cleanup = void | (() => void);
 
@@ -12,14 +20,6 @@ type Scheduled = {
 
 const pendingCallbacks = new Set<Scheduled>();
 let callbackFlushScheduled = false;
-
-function isCycleError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.message.includes("maximum iterations") ||
-      error.message.includes("Cycle detected"))
-  );
-}
 
 /** Log non-cycle errors, but let resource/cycle errors reach the caller. */
 export function handleEffectError(error: unknown): void {
@@ -62,9 +62,9 @@ export function flushEffects(): Promise<void> {
     while (pendingCallbacks.size > 0) {
       if (++iterations > 100) {
         pendingCallbacks.clear();
-        throw new Error(
-          "Effect flush exceeded maximum iterations (100). " +
-            "This likely indicates an infinite loop where effects keep scheduling themselves."
+        throw new ReactiveError(
+          "EFFECT_FLUSH",
+          "Effect flush exceeded maximum iterations (100)."
         );
       }
       const callbacks = Array.from(pendingCallbacks);
@@ -113,9 +113,40 @@ export function action<TArgs extends unknown[], TReturn>(
  * The first run propagates errors (matching the previous fail-fast behaviour).
  * Errors from later runs are logged and do not tear down the effect, which is
  * the contract the existing tests and store rely on.
+ *
+ * Each run is an owner: effects created inside it and `onCleanup()` callbacks
+ * registered there are disposed before the next run and when the effect is
+ * stopped.
  */
-export function effect(fn: () => Cleanup, scope?: Node): () => void {
-  const node = createWatcher(fn, true);
+export function effect(fn: () => Cleanup): () => void {
+  const parentOwner = getOwner();
+  const runOwner = createOwner();
+
+  const run = () => {
+    // The scheduler has already run the previous user cleanup. Tear down the
+    // rest of the previous run (nested effects and onCleanup callbacks) and
+    // reuse the owner object for the new run. Leaf effects that never register
+    // anything skip this branch entirely.
+    if (runOwner.cleanups !== null || runOwner.disposed) resetOwner(runOwner);
+
+    let cleanup: Cleanup;
+
+    try {
+      cleanup = runWithOwner(runOwner, fn);
+    } catch (error) {
+      resetOwner(runOwner);
+      throw error;
+    }
+
+    if (typeof cleanup !== "function") return cleanup;
+
+    // Run the user cleanup under the owner it was created in, so anything it
+    // creates is owned by the run that is ending.
+    const owner = runOwner;
+    return () => runWithOwner(owner, cleanup);
+  };
+
+  const node = createWatcher(run, true);
   try {
     startWatcher(node);
   } catch (error) {
@@ -124,23 +155,21 @@ export function effect(fn: () => Cleanup, scope?: Node): () => void {
     } catch {
       // Preserve the original error.
     }
+    disposeOwner(runOwner);
     throw error;
   }
 
-  let dispose: () => void;
+  let stopped = false;
+  const dispose = () => {
+    if (stopped) return;
+    stopped = true;
+    stopWatcher(node);
+    disposeOwner(runOwner);
+  };
+  (dispose as unknown as Record<symbol, unknown>)[Symbol.dispose] = dispose;
 
-  if (scope) {
-    let unregisterScopeCleanup = () => {};
-    dispose = () => {
-      unregisterScopeCleanup();
-      stopWatcher(node);
-    };
-    (dispose as unknown as Record<symbol, unknown>)[Symbol.dispose] = dispose;
-    unregisterScopeCleanup = registerNodeCleanup(scope, dispose);
-  } else {
-    dispose = () => stopWatcher(node);
-    (dispose as unknown as Record<symbol, unknown>)[Symbol.dispose] = dispose;
-  }
+  // A nested effect belongs to the run that created it.
+  if (parentOwner !== null) addOwnerCleanup(parentOwner, dispose);
 
   return dispose;
 }

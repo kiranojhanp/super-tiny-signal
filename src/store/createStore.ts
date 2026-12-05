@@ -8,6 +8,7 @@ import type {
   PersistApi,
   SetState,
   Store,
+  StoreInitializer,
   StoreSubscribe,
 } from "../types/index.js";
 
@@ -19,8 +20,32 @@ const EXCLUDED_KEYS = new Set([
 ]);
 
 export function createStore<T extends Record<string, unknown>>(
-  initializer: (set: SetState<T>, get: () => T) => T,
+  initializer: StoreInitializer<T>,
+  config?: CreateStoreConfig<T>
+): Store<T>;
+export function createStore<T extends Record<string, unknown>>(): (
+  initializer: StoreInitializer<T>,
+  config?: CreateStoreConfig<T>
+) => Store<T>;
+export function createStore<T extends Record<string, unknown>>(
+  initializer?: StoreInitializer<T>,
   config: CreateStoreConfig<T> = {}
+):
+  | Store<T>
+  | ((
+      initializer: StoreInitializer<T>,
+      config?: CreateStoreConfig<T>
+    ) => Store<T>) {
+  if (initializer === undefined) {
+    return (init, cfg = {}) => buildStore(init, cfg);
+  }
+
+  return buildStore(initializer, config);
+}
+
+function buildStore<T extends Record<string, unknown>>(
+  initializer: StoreInitializer<T>,
+  config: CreateStoreConfig<T>
 ): Store<T> {
   let store: Store<T>;
 

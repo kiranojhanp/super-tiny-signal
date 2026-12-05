@@ -51,7 +51,7 @@ export function persist<T>(
 
     let isHydrated = false;
     let storedStateApplied = false;
-    let pendingUpdates: Array<Partial<T> | ((state: T) => Partial<T>)> = [];
+    let pendingUpdates: Array<Parameters<SetState<T>>[0]> = [];
     let hydrationVersion = 0;
     let autoHydrationPending = true;
     const hydrated = new Signal(false);

@@ -110,7 +110,9 @@ A store groups related state and the functions that change it:
 ```ts
 import { createStore } from "super-tiny-signal";
 
-const store = createStore((set, get) => ({
+type Counter = { count: number; increment: () => void };
+
+const store = createStore<Counter>()((set, get) => ({
   count: 0,
   increment: () => set({ count: get().count + 1 }),
 }));
@@ -182,7 +184,9 @@ And the same thing in super-tiny-signal:
 import { createStore } from "super-tiny-signal";
 import { useSignalValue } from "super-tiny-signal/react";
 
-const store = createStore((set, get) => ({
+type Counter = { count: number; increment: () => void };
+
+const store = createStore<Counter>()((set, get) => ({
   count: 0,
   increment: () => set({ count: get().count + 1 }),
 }));
@@ -267,18 +271,23 @@ If you want signals and a store in one package, with React hooks that need no bu
 
 ## Performance
 
-Times are in milliseconds, so lower is better, and the fastest result in each row is in bold. A dash means the library does not provide that primitive or is not part of that comparison. These are small, repeatable loops, so see the [methodology and full results](benchmarks/README.md) before drawing conclusions.
+Numbers are milliseconds; lower is better. Bold marks the fastest result in each row, and a dash means the library does not provide that primitive or is not part of the comparison. These are deliberately small loops, not frame budgets. See [what each row means in practice](benchmarks/README.md#what-each-benchmark-means-in-a-real-app) and [how the numbers were produced](benchmarks/README.md#how-we-measured) before drawing conclusions.
 
 | Test | super-tiny-signal | Preact Signals | Zustand | Jotai | Legend-State |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Read and write a signal (1M times) | **1.13** | 6.17 | - | - | - |
-| 1,000 listeners, 100 writes | **0.67** | 4.29 | 1.07 | 2.67 | 2.90 |
-| 1 listener, 10,000 notifications | 1.03 | **0.54** | 0.63 | 7.44 | 5.61 |
-| Store `setState` (100k partial updates) | **5.76** | - | 7.35 | - | - |
-| Store `getState` (1M reads) | 4.10 | - | **0.32** | - | - |
-| React, broad store selector (1,000 components, 100 updates) | 47.44 | - | **45.88** | - | - |
-| React, single-field subscription (1,000 components, 100 updates) | 26.77 | - | - | **24.39** | 28.28 |
-| Chain of computed values (100 deep, run 2,000 times) | **4.65** | 7.36 | - | 236.55 | 423.38 |
+| Read and write a signal (1M times) | **1.11** | 5.89 | - | - | - |
+| 1 listener, 10,000 notifications | 1.09 | **0.53** | 0.66 | 7.52 | 5.74 |
+| 1,000 listeners, 100 writes | **0.67** | 4.22 | 1.07 | 2.66 | 2.84 |
+| Store `setState` (100k partial updates) | **5.56** | - | 7.22 | - | - |
+| Store `getState` (1M reads) | 3.84 | - | **0.32** | - | - |
+| React, broad store selector (1,000 components, 100 updates) | 47.20 | - | **43.27** | - | - |
+| React, single-field subscription (1,000 components, 100 updates) | 25.97 | - | - | **23.84** | 26.84 |
+| Chain of computed values (100 deep, run 2,000 times) | **4.80** | 7.37 | - | 239.12 | 441.19 |
+
+The two listener rows do different amounts of work: 10,000 one-listener
+callbacks versus 100,000 many-listener callbacks. Compare libraries within a
+row, not the two rows directly. Each row maps to a concrete app scenario in the
+[benchmark report](benchmarks/README.md#what-each-benchmark-means-in-a-real-app).
 
 ## Examples
 

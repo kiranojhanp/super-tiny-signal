@@ -1,6 +1,8 @@
 export { createStore } from "./createStore.js";
 export type {
   Store,
+  StoreField,
+  StoreInitializer,
   SetState,
   GetState,
   StoreSubscribe,

@@ -1,8 +1,6 @@
 /**
  * Reactive engine: dependency tracking, version validation, propagation and execution.
  */
-const DEV_DIAGNOSTICS = false;
-
 import {
   NodeFlag,
   STACK_BASE_CAPACITY,
@@ -34,23 +32,10 @@ const stack: TraversalStack = new Array(256).fill(null);
 
 let top = 0;
 
-let peak = 0;
 let enqueueWatcher: (w: ReactiveNode) => void = () => {};
 
 export function setWakeHandler(fn: (w: ReactiveNode) => void): void {
   enqueueWatcher = fn;
-}
-
-export function isIdle(): boolean {
-  return active === null && top === 0;
-}
-
-export function stackHighWaterMark(): number {
-  return stack.length > peak ? stack.length : peak;
-}
-
-export function stackCapacity(): number {
-  return stack.length;
 }
 
 function trim(): void {
@@ -75,12 +60,16 @@ export function writeValue(s: ReactiveNode, value: unknown): boolean {
     return false;
 
   s.value = value;
+  propagateVersion(s);
+  return true;
+}
 
+function propagateVersion(s: ReactiveNode): void {
   let e = s.firstSub;
 
   // The value changed. With no graph subscribers there is no version bump to
   // do, but callers (signal listeners) still need to know about the commit.
-  if (e === null) return true;
+  if (e === null) return;
   advanceVersion(s);
 
   for (; e !== null; e = e.nextSub) {
@@ -117,7 +106,31 @@ export function writeValue(s: ReactiveNode, value: unknown): boolean {
       if (subs !== null) markDependencies(subs);
     }
   }
-  return true;
+}
+
+/**
+ * Invalidate a signal or computed without writing a new value.
+ *
+ * Signals bump their version and propagate. Computeds are marked dirty and
+ * their observers are marked stale; the next validation pulls them and only
+ * reruns dependents when the recomputed value actually changes.
+ */
+export function triggerNode(n: ReactiveNode): void {
+  if (n.fn === null) {
+    propagateVersion(n);
+    return;
+  }
+
+  if ((n.flags & NodeFlag.Busy) !== 0) {
+    n.flags |= NodeFlag.Dirty | NodeFlag.Stale;
+    return;
+  }
+
+  n.flags |= NodeFlag.Dirty;
+
+  const subs = n.firstSub;
+
+  if (subs !== null) markDependencies(subs);
 }
 
 function advanceVersion(n: ReactiveNode): void {
@@ -242,17 +255,13 @@ export function peekValue(n: ReactiveNode): unknown {
 function pullComputed(root: ReactiveNode): void {
   const f = root.flags;
 
-  if (DEV_DIAGNOSTICS && (f & NodeFlag.Active) !== 0) throw new Error("Cycle detected");
-
   if ((f & NodeFlag.Dirty) !== 0) return executeNode(root);
 
   verifyComputed(root, f);
 }
 
 function verifyComputed(root: ReactiveNode, f: NodeFlags): void {
-  root.flags = DEV_DIAGNOSTICS
-    ? (f & ~NodeFlag.Validate) | NodeFlag.Checking
-    : f & ~NodeFlag.Validate;
+  root.flags = f & ~NodeFlag.Validate;
   const base = top;
   let n = root;
   let e = root.firstDep;
@@ -266,19 +275,14 @@ function verifyComputed(root: ReactiveNode, f: NodeFlags): void {
 
           
 
-          if ((sf & (DEV_DIAGNOSTICS ? NodeFlag.Pull : NodeFlag.Pending)) === 0) {
+          if ((sf & NodeFlag.Pending) === 0) {
             if (s.ver === e.ver) {
               e = e.nextDep;
               continue;
             }
           } else {
-            if (DEV_DIAGNOSTICS && (sf & NodeFlag.Active) !== 0)
-              throw new Error("Cycle detected");
-
             if ((sf & NodeFlag.Dirty) === 0) {
-              s.flags = DEV_DIAGNOSTICS
-                ? (sf & ~NodeFlag.Validate) | NodeFlag.Checking
-                : sf & ~NodeFlag.Validate;
+              s.flags = sf & ~NodeFlag.Validate;
               stack[top++] = e;
               n = s;
               e = s.firstDep;
@@ -294,8 +298,6 @@ function verifyComputed(root: ReactiveNode, f: NodeFlags): void {
           if (n.fn !== null) executeNode(n);
           break settled;
         }
-        
-        if (DEV_DIAGNOSTICS) n.flags &= ~NodeFlag.Checking;
       }
 
       for (;;) {
@@ -344,7 +346,7 @@ export function validateWatcher(w: ReactiveNode, flags: NodeFlags): NodeFlags {
         const s = e.from;
 
         
-        if ((s.flags & (DEV_DIAGNOSTICS ? NodeFlag.Pull : NodeFlag.Pending)) === 0) {
+        if ((s.flags & NodeFlag.Pending) === 0) {
           if (s.ver === e.ver) {
             e = e.nextDep;
             continue;
@@ -368,7 +370,7 @@ export function validateWatcher(w: ReactiveNode, flags: NodeFlags): NodeFlags {
       const s = e.from;
 
       if (
-        (s.flags & (DEV_DIAGNOSTICS ? NodeFlag.Pull : NodeFlag.Pending)) === 0 ||
+        (s.flags & NodeFlag.Pending) === 0 ||
         e.gen === tentative
       ) {
         e = e.nextDep;
@@ -488,6 +490,24 @@ export function disposeNode(n: ReactiveNode): void {
   n.fn = null;
 
   if ((n.flags & NodeFlag.Busy) === 0) detachNode(n);
+}
+
+/**
+ * Detach an unobserved computed from its sources without making it
+ * unusable: the cached value stays, the next read recomputes.
+ * @internal
+ */
+export function detachComputed(n: ReactiveNode): void {
+  if (
+    n.fn === null ||
+    n.firstSub !== null ||
+    (n.flags & NodeFlag.Busy) !== 0
+  ) {
+    return;
+  }
+
+  dropDependenciesAfter(n, null);
+  n.flags |= NodeFlag.Dirty;
 }
 
 function detachNode(n: ReactiveNode): void {

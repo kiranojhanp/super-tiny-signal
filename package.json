@@ -33,6 +33,7 @@
     "bench": "bun run scripts/bench-native.mjs && bun run scripts/bench-react.mjs",
     "bench:native": "bun run scripts/bench-native.mjs",
     "bench:react": "bun run scripts/bench-react.mjs",
+    "bench:charts": "bun run scripts/bench-charts.mjs",
     "release": "npx bumpp --commit --push --tag",
     "test:types": "tsc -p tsconfig.json --noEmit",
     "test:build": "publint --strict",

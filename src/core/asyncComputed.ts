@@ -1,4 +1,4 @@
-import type { EqualsFn } from "../types/index.js";
+import type { AbortSignalLike, EqualsFn } from "../types/index.js";
 import { Signal } from "./signal.js";
 import { batch, effect } from "./effect.js";
 
@@ -8,7 +8,7 @@ export interface AsyncComputedOptions<T> {
   /** Equality for the retained value; equal results do not notify. */
   equals?: EqualsFn<T>;
   /** Cancel the computation when this external signal aborts. */
-  signal?: AbortSignal;
+  signal?: AbortSignalLike;
 }
 
 export interface AsyncComputed<T> extends Signal<T | undefined> {
@@ -20,10 +20,12 @@ export interface AsyncComputed<T> extends Signal<T | undefined> {
   readonly failed: Signal<boolean>;
   /** Error from the latest failed run, cleared on success. */
   readonly error: Signal<unknown>;
+  /** The current run's stable settlement promise, when it is pending. */
+  readonly settlement: Promise<void> | undefined;
   /** Abort the in-flight run. The last successful value is retained. */
   abort(): void;
-  /** Start a fresh run even if no tracked dependency changed. */
-  refresh(): void;
+  /** Start a fresh run and resolve when that run settles. */
+  refresh(): Promise<void>;
   /** Stop tracking dependencies and ignore in-flight results. */
   dispose(): void;
 }
@@ -47,7 +49,7 @@ function isThenable<T>(value: unknown): value is PromiseLike<T> {
  * first await.
  */
 export function asyncComputed<T>(
-  fn: (signal: AbortSignal) => T | PromiseLike<T>,
+  fn: (signal: AbortSignalLike) => T | PromiseLike<T>,
   options: AsyncComputedOptions<T> = {}
 ): AsyncComputed<T> {
   const value = new Signal<T | undefined>(
@@ -64,6 +66,15 @@ export function asyncComputed<T>(
 
   let runId = 0;
   let controller: AbortController | null = null;
+  let settlement: Promise<void> | undefined;
+  let resolveSettlement: (() => void) | undefined;
+
+  const finishSettlement = (): void => {
+    settlement = undefined;
+    const resolve = resolveSettlement;
+    resolveSettlement = undefined;
+    resolve?.();
+  };
 
   const settle = (id: number, ok: boolean, result: unknown): void => {
     if (id !== runId) return;
@@ -79,6 +90,7 @@ export function asyncComputed<T>(
       settled.value = true;
       pending.value = false;
     });
+    finishSettlement();
   };
 
   const start = (): (() => void) => {
@@ -100,11 +112,15 @@ export function asyncComputed<T>(
         if (id === runId) {
           runId++;
           pending.value = false;
+          finishSettlement();
         }
       };
     }
 
     if (isThenable<T>(result)) {
+      settlement = new Promise<void>((resolve) => {
+        resolveSettlement = resolve;
+      });
       pending.value = true;
       Promise.resolve(result).then(
         (next) => {
@@ -129,6 +145,7 @@ export function asyncComputed<T>(
         if (id === runId) {
           runId++;
           pending.value = false;
+          finishSettlement();
         }
       }
     };
@@ -143,10 +160,12 @@ export function asyncComputed<T>(
       controller = null;
     }
     pending.value = false;
+    finishSettlement();
   };
 
-  const refresh = (): void => {
+  const refresh = (): Promise<void> => {
     refreshTick.value = refreshTick.peek() + 1;
+    return settlement ?? Promise.resolve();
   };
 
   let removeExternalAbort: (() => void) | undefined;
@@ -170,7 +189,7 @@ export function asyncComputed<T>(
     }
   }
 
-  return Object.assign(value, {
+  const result = Object.assign(value, {
     pending,
     settled,
     failed,
@@ -179,4 +198,11 @@ export function asyncComputed<T>(
     refresh,
     dispose,
   });
+
+  Object.defineProperty(result, "settlement", {
+    get: () => settlement,
+    enumerable: true,
+  });
+
+  return result as AsyncComputed<T>;
 }

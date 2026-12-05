@@ -38,7 +38,10 @@ const store = createStore<Counter>((set, get) => ({
 ```
 
 When the store is created, non-function fields become signals, functions stay
-as actions, and the store is frozen. It also gets these methods:
+as actions, and the store is frozen. Each field is typed as a signal, so
+`store.count.value` and `useSignalValue(store.count)` work without casts.
+`createStore<State>()(initializer)` is the inference-friendly form when the
+state type is not written separately. It also gets these methods:
    - `getState()`
    - `getInitialState()`
    - `setState(partial | updater)`

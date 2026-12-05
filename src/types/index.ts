@@ -2,11 +2,40 @@
 // Type Definitions & Interfaces
 // ──────────────────────────────────────────────────────────────
 
+import type { Signal } from "../core/signal.js";
+
 export type EqualsFn<T> = (a: T, b: T) => boolean;
+
+/**
+ * The slice of `AbortSignal` the async primitives use. Kept structural so the
+ * core entry does not require the DOM lib or Node types in consumer projects.
+ */
+export interface AbortSignalLike {
+  readonly aborted: boolean;
+  readonly reason?: unknown;
+  addEventListener(
+    type: "abort",
+    listener: () => void,
+    options?: { once?: boolean }
+  ): void;
+  removeEventListener(type: "abort", listener: () => void): void;
+}
 
 export type Getter<T> = () => T;
 export type Setter<T> = (next: T | ((prev: T) => T)) => void;
 export type SignalTuple<T> = [Getter<T>, Setter<T>];
+
+/**
+ * A readable reactive value: a signal, a computed, or any compatible object.
+ *
+ * This is the shape store fields and React hooks accept. A writable `Signal<T>`
+ * is assignable to `ReadonlySignal<T>`, but a `Computed<T>` is only readable.
+ */
+export interface ReadonlySignal<T> {
+  readonly value: T;
+  peek(): T;
+  subscribe(listener: (value: T) => void): () => void;
+}
 
 /**
  * A reactive effect that can be disposed.
@@ -29,10 +58,19 @@ export type EffectRunner = ReactiveEffect & {
 };
 
 /**
- * A function type to update the state.
+ * The data fields of a store state: methods are excluded because they cannot
+ * be replaced by `setState`.
+ */
+export type StateData<T> = {
+  [K in keyof T as T[K] extends (...args: never[]) => unknown ? never : K]: T[K];
+};
+
+/**
+ * A function type to update the state. Only data fields are accepted;
+ * replacing a store method is a compile-time error as well as a runtime error.
  */
 export type SetState<T> = (
-  partial: Partial<T> | ((prevState: T) => Partial<T>)
+  partial: Partial<StateData<T>> | ((prevState: T) => Partial<StateData<T>>)
 ) => void;
 
 export type GetState<T> = () => T;
@@ -57,7 +95,28 @@ export interface StoreSubscribe<T> {
   ): () => void;
 }
 
-export type Store<T> = T & {
+/**
+ * The runtime field type of a store. Methods and pre-existing signals are
+ * preserved; plain values are wrapped in a writable signal.
+ */
+export type StoreField<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends ReadonlySignal<unknown>
+    ? T
+    : Signal<T>;
+
+/**
+ * The initializer a `createStore` call accepts. `get()` returns plain state,
+ * while the returned object may use signals for individual fields.
+ */
+export type StoreInitializer<T extends Record<string, unknown>> = (
+  set: SetState<T>,
+  get: () => T
+) => T;
+
+export type Store<T> = {
+  [K in keyof T]: StoreField<T[K]>;
+} & {
   getState: () => T;
   getInitialState: () => T;
   setState: SetState<T>;
@@ -86,6 +145,7 @@ export interface CreateStoreConfig<T> {
 export interface ComputedOptions<T> {
   eager?: boolean;
   equals?: EqualsFn<T>;
+  unobserved?: () => void;
 }
 
 /**

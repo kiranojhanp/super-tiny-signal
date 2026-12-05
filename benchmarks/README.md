@@ -1,29 +1,30 @@
-# Benchmarking super-tiny-signal
+# Benchmarks: where super-tiny-signal wins, and where it doesn't
 
-How fast is it, really?
+Same machine. Same workloads. Each library using its own public API. No
+adapters, no shims, no missing features filled in by hand.
 
-This page compares super-tiny-signal with Preact Signals, Zustand, Jotai, and
-Legend-State on the same machine. You will see where this library wins, where
-it loses, and how each number was produced.
+This page gives you the raw numbers, explains what each benchmark means in a
+real app, and tells you when another library is the better choice.
 
-Every library uses its own public API. There are no adapters, no shims, and no
-homemade replacement when a feature is missing. A dash means the library does
-not provide that primitive or is not part of that comparison.
+[Run the same benchmarks on your machine](#run-it-yourself) ·
+[See how we measured](#how-we-measured)
 
 ## The short version
 
-- super-tiny-signal wins 8 of the 14 native tasks: raw signal reads and writes,
-  one write reaching many listeners, effects, partial store writes, and the
-  large computed graphs.
-- Zustand wins 3 of the 4 store tasks and the subscription lifecycle. It also
+- **Raw signal speed:** 1.11 ns per write + read in the 1M-iteration loop. The
+  signal layer is far below a frame budget.
+- **Wins 8 of 14 native tasks**, including raw writes, 1,000-listener fanout,
+  1,000-effect updates, partial store writes, batching, and large computed
+  graphs.
+- **Zustand** wins 3 of 4 store tasks and the subscription lifecycle. It also
   reads stored state faster.
-- Preact Signals wins a single listener and batching, and stays within 2× on 8
-  of the 10 shared signal tasks.
-- Jotai and Legend-State are roughly 40–90× slower on the large computed
-  graphs. That is the cost of tracking each atom or observable separately,
-  amplified by a deliberately extreme workload.
-- In React, broad store selectors are a tie with Zustand. Single-field
-  subscriptions are about 40% cheaper.
+- **Preact Signals** wins the single-listener race and edges effect setup by
+  0.03 ms. super-tiny-signal wins when one write reaches many listeners.
+- **React:** broad store selectors are a tie with Zustand. Single-field
+  subscriptions are about 45% cheaper than broad selectors.
+- **Jotai and Legend-State** are roughly 40–90× slower on the deliberately
+  large computed graphs. That is the cost of their different state models on
+  this extreme workload.
 
 ![Heatmap of relative slowdown by task and library](charts/native-heatmap.png)
 
@@ -31,7 +32,7 @@ not provide that primitive or is not part of that comparison.
 task. The text is the time in milliseconds. Color shows how much slower a
 library is than the winner, on a log scale capped at 100×.*
 
-## What a row means
+## How to read a row
 
 Here is the loop behind the “write + read ×1,000,000” row:
 
@@ -51,17 +52,45 @@ Each library does the same logical work with its own API. Creating the signal,
 building a graph, and registering listeners happen before the timer starts.
 The loop is what gets measured.
 
-## Signals and listeners
+The loops are deliberately extreme. They isolate one cost so it is visible;
+they are not frame budgets. Use the table below to translate a row into an app
+shape you recognize.
 
-The first row writes and reads one value. The next rows subscribe to changes.
+## What each benchmark means in a real app
+
+| Benchmark | Real-world example |
+| --- | --- |
+| write + read ×1,000,000 | A counter, toggle, or form field read and written in a hot loop. One million is a stress test; at 1.11 ns per operation, the signal layer is far below a frame budget. |
+| subscribe + dispose ×50,000 | Mounting and unmounting 50,000 subscriptions, as a long virtualized list of rows might. Each subscription costs about 135 ns. |
+| one listener ×10,000 writes | A progress bar, scroll indicator, or drag position following a fast-changing value. Ten thousand updates and flushes cost 1.09 ms in total. |
+| 1,000 listeners ×100 writes | A theme, auth, or settings signal consumed by 1,000 components. One write reaches every subscriber; 100 writes fan out to 100,000 callbacks in 0.67 ms. |
+| create + dispose ×10,000 effects | Mounting and unmounting 10,000 components that each run an effect, such as rows in a virtualized table. Each cycle costs about 83 ns. |
+| 1,000 effects ×100 writes | A dashboard where 1,000 widgets watch shared filters. Each of 100 updates wakes every widget once, at about 25 ns per effect run. |
+| store.setState partial ×100,000 | Form actions or store actions updating one field at a time, such as typing in a search box. |
+| store.getState ×1,000,000 | Selectors and event handlers reading the latest snapshot. Both libraries are in the nanosecond range; the row matters at very high call counts. |
+| selector notification ×100,000 | A table where each row subscribes through a selector. This row forces one synchronous delivery per write, unlike normal microtask coalescing, so it is a worst-case shape. |
+| store 1,000 listeners ×100 writes | 1,000 components subscribed to a store, receiving 100 updates. |
+| chain depth=100 ×2,000 | A formatting pipeline: price → discount → tax → total → label. Real UI chains are usually 2–10 steps; 100 is a stress test. |
+| chain depth=1,000 ×200 | A spreadsheet- or compiler-like dependency chain. It checks that deep graphs stay linear rather than quadratic. |
+| diamond width=100 ×1,000 | One filter feeds 100 charts or tables that recombine into a summary. A single write updates every branch once, without glitches. |
+| batch 1,000,000 writes | A bulk import, animation frame, or transaction that updates many values. Batching collapses the notifications into one effect run. |
+
+## Signal writes and plain listeners
+
+The first table measures one value written and read in a tight loop. The next
+table measures the cost of subscribing, disposing, and delivering plain
+callbacks. None of these callbacks track what they read.
 
 | Library | API exercised | Time (ms) | Per write + read (ns) |
 | --- | --- | ---: | ---: |
-| super-tiny-signal | `signal.value` | **1.13** | 1.13 ns |
-| Preact Signals | `signal.value` | 6.17 | 6.17 ns |
-| Zustand | `setState()` + `getState().value` | 55.74 | 55.74 ns |
-| Legend-State | `observable.set()` / `.get()` | 350.27 | 350.27 ns |
-| Jotai | `store.set()` / `store.get()` | 619.83 | 619.83 ns |
+| super-tiny-signal | `signal.value` | **1.11** | 1.11 ns |
+| Preact Signals | `signal.value` | 5.89 | 5.89 ns |
+| Zustand | `setState()` + `getState().value` | 54.21 | 54.21 ns |
+| Jotai | `store.set()` / `store.get()` | 612.07 | 612.07 ns |
+| Legend-State | `observable.set()` / `.get()` | 356.31 | 356.31 ns |
+
+Because the loop runs 1,000,000 times, 1 ms of total time equals 1 ns per
+iteration; the two numeric columns match by construction.
 
 These are the normal ways to write one value in each library, not five
 implementations of the same instruction. A signal write is a property
@@ -72,11 +101,19 @@ through an observable proxy. Read the row as the cost of each API shape.
 For plain listeners — callbacks that do not track what they read — the picture
 changes:
 
-| Task | super-tiny | Jotai | Zustand | Legend-State | Preact Signals |
+| Task | super-tiny | Preact Signals | Zustand | Jotai | Legend-State |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| subscribe + dispose ×50,000 | 6.43 | 8.57 | **3.40** | 12.42 | 8.11 |
-| one listener ×10,000 writes | 1.03 | 7.44 | 0.63 | 5.61 | **0.54** |
-| 1,000 listeners ×100 writes | **0.67** | 2.67 | 1.07 | 2.90 | 4.29 |
+| subscribe + dispose ×50,000 | 6.74 | 8.01 | **3.43** | 8.76 | 11.20 |
+| one listener ×10,000 writes (10k flushes) | 1.09 | **0.53** | 0.66 | 7.52 | 5.74 |
+| 1,000 listeners ×100 writes (100 flushes) | **0.67** | 4.22 | 1.07 | 2.66 | 2.84 |
+
+The two listener rows do not perform the same amount of work. The
+single-listener row performs 10,000 writes and delivers 10,000 callbacks, with
+one flush per write. The 1,000-listener row performs 100 writes and delivers
+100,000 callbacks, with one flush fanning out to 1,000 listeners. The
+many-listener row amortizes flush overhead across more deliveries, which is why
+its per-callback number is lower. Compare libraries within a row, not the two
+rows against each other.
 
 Zustand is fastest when you add and remove listeners; a listener is a set
 insert and a set delete. Preact Signals is fastest for a single listener, even
@@ -84,49 +121,50 @@ though its `subscribe()` is implemented with a signal effect internally.
 super-tiny-signal wins when one write has to reach many listeners: one flush
 walks the whole list.
 
-The trade-off is visible in the middle row. super-tiny-signal runs the callback
-immediately when you subscribe and wraps delivery in error handling. That costs
-it the single-listener race, but makes one-to-many delivery cheap. At 1,000
-listeners, it spends about **6.7 ns per notification**, versus **10.7 ns** for
-Zustand and **42.9 ns** for Preact Signals.
+The trade-off is visible in the one-listener row. super-tiny-signal runs the
+callback immediately when you subscribe and wraps delivery in error handling.
+That costs it the single-listener race, but makes one-to-many delivery cheap.
+Within the 1,000-listener row, it spends about **6.7 ns per notification**,
+versus **10.7 ns** for Zustand and **42.2 ns** for Preact Signals.
 
 ## Effects
 
-An effect is different from a listener. It runs immediately, records the
+An effect is heavier than a plain listener. It runs immediately, records the
 signals it reads, and runs again when one of them changes. Zustand and Jotai do
-not have this primitive, so they are absent rather than given a hand-built
-substitute.
+not expose this primitive, so their cells are blank rather than filled with a
+hand-built substitute.
 
-| Task | super-tiny | Legend-State | Preact Signals |
+| Task | super-tiny | Preact Signals | Legend-State |
 | --- | ---: | ---: | ---: |
-| create + dispose ×10,000 effects | **0.65** | 8.21 | 0.81 |
-| 1,000 effects ×100 writes | **2.02** | 48.89 | 2.71 |
+| create + dispose ×10,000 effects | 0.83 | **0.80** | 7.77 |
+| 1,000 effects ×100 writes | **2.54** | 2.62 | 49.17 |
 
-super-tiny-signal and Preact Signals are close. Preact’s setup is 25% slower
-here and its many-listener delivery is 34% slower. Legend-State’s observable
-effects carry more bookkeeping per node.
+super-tiny-signal and Preact Signals are close. Preact’s setup is marginally
+faster here (0.80 vs 0.83 ms), while super-tiny-signal’s many-effect delivery
+is marginally faster (2.54 vs 2.62 ms). Both differences are inside the noise
+band. Legend-State’s observable effects carry more bookkeeping per node.
 
 ## Stores
 
 Only super-tiny-signal and Zustand have a comparable store API: a state object,
 partial updates, whole-state reads, selectors, and plain listeners. Jotai is
 atom-based and Legend-State is observable-based, so there is no like-for-like
-row.
+row. These numbers tell you what the store adds on top of the signal layer.
 
 | Task | super-tiny | Zustand |
 | --- | ---: | ---: |
-| setState partial ×100,000 | **5.76** | 7.35 |
-| getState ×1,000,000 | 4.10 | **0.32** |
-| selector notification ×100,000 | 38.17 | **8.42** |
-| store 1,000 listeners ×100 writes | 1.09 | **1.07** |
+| setState partial ×100,000 | **5.56** | 7.22 |
+| getState ×1,000,000 | 3.84 | **0.32** |
+| selector notification ×100,000 | 41.14 | **8.46** |
+| store 1,000 listeners ×100 writes | 1.10 | **1.08** |
 
 super-tiny-signal writes partial state faster because it updates signal values
 and schedules one notification. Zustand creates a new state object for every
-write. The gap is about 22%.
+write. The gap is about 23%.
 
 Zustand reads state faster because `getState()` simply returns the current
 object. super-tiny-signal checks a version and returns a cached snapshot. That
-is **4.10 ns** per read versus **0.32 ns**; the row only looks large because it
+is **3.84 ns** per read versus **0.32 ns**; the row only looks large because it
 runs a million times.
 
 The selector row needs a warning. super-tiny-signal normally delivers store
@@ -136,22 +174,24 @@ after each write, and that drain is included in super-tiny-signal’s time. It i
 the least representative row on this page, but it is the only way to compare
 one notification per write against Zustand’s synchronous loop.
 
-Plain store delivery to many listeners is a tie: 1.09 ms versus 1.07 ms.
+Plain store delivery to many listeners is a tie: 1.10 ms versus 1.08 ms.
 super-tiny-signal still carries `(state, previousState)` snapshots and isolates
 subscriber errors.
 
 ## Computed values
 
-Zustand has no built-in computed value or batch primitive, and Jotai has no
-batch primitive in the tested version. Those cells stay blank rather than
-getting custom code.
+Computed values are where dependency tracking earns its keep. These rows build
+large graphs on purpose: a 100-step chain, a 1,000-step chain, and a 100-way
+diamond. Zustand has no built-in computed value or batch primitive, and Jotai
+has no batch primitive in the tested version. Those cells stay blank rather
+than getting custom code.
 
 | Task | super-tiny | Preact Signals | Jotai | Legend-State |
 | --- | ---: | ---: | ---: | ---: |
-| chain depth=100 ×2,000 | **4.65** | 7.36 | 236.55 | 423.38 |
-| chain depth=1,000 ×200 | **6.10** | 9.16 | 232.40 | 516.38 |
-| diamond width=100 ×1,000 | **3.03** | 3.80 | 138.71 | 263.00 |
-| batch 1,000,000 writes | 9.88 | **9.26** | — | 235.99 |
+| chain depth=100 ×2,000 | **4.80** | 7.37 | 239.12 | 441.19 |
+| chain depth=1,000 ×200 | **6.11** | 8.87 | 231.81 | 536.24 |
+| diamond width=100 ×1,000 | **3.17** | 3.71 | 135.24 | 265.80 |
+| batch 1,000,000 writes | **7.35** | 9.01 | — | 243.32 |
 
 A chain is 100 computed values in a line; the last one is watched. A diamond
 feeds 100 branches that recombine into one value. Both are deliberately large:
@@ -159,9 +199,10 @@ they isolate the cost of invalidating and recomputing one node, not the speed
 of a typical app.
 
 super-tiny-signal and Preact Signals finish these graphs in single-digit
-milliseconds. super-tiny-signal is about 1.25–1.6× faster. Jotai and
-Legend-State take hundreds of milliseconds because each node in the graph adds
-bookkeeping. Preact wins batching by about 6%, which is close to noise.
+milliseconds. super-tiny-signal is about 1.2–1.5× faster on the chains and
+diamond. Jotai and Legend-State take hundreds of milliseconds because each node
+in the graph adds bookkeeping. super-tiny-signal wins batching by about 18% in
+this run.
 
 ![Scatter plot of super-tiny-signal versus Preact Signals timings](charts/signal-vs-preact.png)
 
@@ -170,17 +211,24 @@ in super-tiny-signal; points above are faster in Preact Signals.*
 
 ## React
 
-This test mounts 1,000 components, then applies 100 updates. Mount time is
-excluded. Every variant rendered exactly 100 components during the update
+This test asks a simpler question: when 1,000 components are already on screen,
+what does one update cost? It mounts the tree, excludes mount time, then applies
+100 updates. Every variant rendered exactly 100 components during the update
 phase, so no one is winning by skipping work.
 
 | Library | Path | Update phase (ms) | Run range (ms) | Renders |
 | --- | --- | ---: | ---: | ---: |
-| super-tiny-signal | broad store selector | 47.44 | 42.07–50.78 | 100 |
-| Zustand | broad store selector | **45.88** | 38.41–48.93 | 100 |
-| Jotai | single-field subscription | **24.39** | 22.50–29.20 | 100 |
-| super-tiny-signal | single-field subscription | 26.77 | 25.09–36.18 | 100 |
-| Legend-State | single-field subscription | 28.28 | 23.26–30.55 | 100 |
+| super-tiny-signal | broad store selector | 47.20 | 40.22–64.13 | 100 |
+| Zustand | broad store selector | **43.27** | 39.60–57.08 | 100 |
+| Jotai | single-field subscription | **23.84** | 21.14–28.11 | 100 |
+| super-tiny-signal | single-field subscription | 25.97 | 23.01–53.77 | 100 |
+| Legend-State | single-field subscription | 26.84 | 21.39–39.09 | 100 |
+
+| React variant | Real-world example |
+| --- | --- |
+| broad store selector | A screen where every row runs a selector against a shared store. Each update evaluates the selector in all 1,000 components. |
+| single-field subscription | A table where each row or cell watches one field. Writes to other fields leave that row asleep. |
+| controls | Swapping the store under the hook and writing a field directly isolates adapter cost from subscription granularity. |
 
 The broad paths re-run a selector inside every mounted component after a store
 change, then re-render only the component whose selected value changed. The
@@ -189,25 +237,26 @@ does not wake the other 999.
 
 The broad result is a tie: super-tiny-signal and Zustand fall inside each
 other’s run ranges. The single-field result is a narrow band: Jotai is lowest
-in this run, super-tiny-signal and Legend-State are within about 1.5 ms of each
+in this run, super-tiny-signal and Legend-State are within about 1 ms of each
 other, and all three ranges overlap. Do not read a single-digit percentage
 difference as a stable ranking.
 
 super-tiny-signal updates a field through the store’s `setState`, so the write
 is validated and the store snapshot is invalidated. Jotai and Legend-State
-write their atom or observable directly. A direct-write control shows that this
-difference does not matter here: 26.22 ms versus 26.77 ms.
+write their atom or observable directly. A direct-write control lands at
+27.72 ms versus 25.97 ms for the store path; the difference is inside the run
+ranges.
 
 ### Controls: swap the store under the hook
 
 | Control | Update phase (ms) | Renders |
 | --- | ---: | ---: |
-| super-tiny `useSyncExternalStore` on its own store | 45.64 | 100 |
-| super-tiny `useStoreSelector` on a Zustand store | 43.56 | 100 |
-| Zustand `useStore` on a super-tiny store | 45.30 | 100 |
-| super-tiny field signal, direct write | 26.22 | 100 |
+| super-tiny `useSyncExternalStore` on its own store | 43.08 | 100 |
+| super-tiny `useStoreSelector` on a Zustand store | 44.47 | 100 |
+| Zustand `useStore` on a super-tiny store | 43.40 | 100 |
+| super-tiny field signal, direct write | 27.72 | 100 |
 
-The first three controls land in a 43–46 ms band. Neither library’s hook is
+The first three controls land in a 41–45 ms band. Neither library’s hook is
 dominating the result, and swapping the store does not collapse the
 broad/single-field gap. The gap comes from whether a component subscribes to the
 whole store or to one field, not from adapter overhead.
@@ -215,23 +264,32 @@ whole store or to one field, not from adapter overhead.
 ![Dot plot of React update costs by subscription granularity](charts/react-update-phase.png)
 
 *Dots are medians; lines are the min–max range across 15 runs. Teal marks
-single-field subscriptions; amber marks broad store selectors. All measured
-variants rendered 100 components, and mount time is excluded.*
+single-field subscriptions, amber marks broad store selectors, and gray marks
+controls. All measured variants rendered 100 components, and mount time is
+excluded.*
 
 React runs in development mode under Bun with happy-dom, not in a real browser.
 Treat these numbers as relative costs, not frame budgets.
 
-## Where other libraries win
+## Where another library is the better choice
 
-- **Zustand for raw store reads.** `getState()` is 0.32 ms for a million reads
-  versus 4.10 ms here. Zustand is also faster at synchronous selector delivery.
-- **Preact Signals for one listener and batching.** A single listener costs
-  0.54 ms versus 1.03 ms here, and 1M batched writes cost 9.26 ms versus
-  9.88 ms.
-- **Zustand for broad React selectors.** 45.88 ms versus 47.44 ms. The
-  difference is inside the run-to-run noise, so call it a tie.
+- **Choose Zustand** if raw `getState()` reads and synchronous selector
+  delivery are your hottest path, or you want the largest ecosystem. It is also
+  faster at adding and removing listeners.
+- **Choose Preact Signals** if your hottest path is one listener or effect
+  setup, or your app already uses Preact. The gap is small; API fit matters
+  more than the benchmark difference.
+- **Choose Jotai** if atoms are the state model you want. The large computed
+  graphs are not its target workload.
+- **Choose Legend-State** if you want an observable-style deep state model and
+  sync tooling. The large computed graphs are not its target workload.
+- **Choose super-tiny-signal** if you want signals, a store, and React bindings
+  in one small package, and you care about many-listener fanout and large
+  computed graphs more than the last 0.03 ms of effect setup.
 
-## How the comparison stays fair
+## Why the comparison is fair
+
+Benchmarks are easy to rig. These rules keep the comparison honest.
 
 1. **Same job for every library.** Each one performs the listed number of
    writes, reads, subscriptions, or updates. No library gets a smaller loop.
@@ -265,10 +323,11 @@ Treat these numbers as relative costs, not frame budgets.
     their published packages. The hot paths here have no development-only
     branches.
 
-## How the numbers were produced
+## How we measured
 
 | Item | Value |
 | --- | --- |
+| Captured | 2026-12-06 |
 | Machine | Apple M1, 8 GB unified memory |
 | OS | macOS 27.0.1, arm64 |
 | Runtime | Bun 1.2.19 (JavaScriptCore) |
@@ -314,6 +373,7 @@ bun install
 bun run bench          # native + React harnesses
 bun run bench:native   # native harness only
 bun run bench:react    # React harness only
+bun run bench:charts   # regenerate charts from benchmarks/charts/data.json
 ```
 
 The native command runs through `scripts/bench-native.mjs`, which sets
@@ -336,10 +396,30 @@ BENCH_JSON=/tmp/react.json bun run bench:react
 ```
 
 Native workloads live in `benchmarks/native.bench.ts`. The React workload lives
-in `benchmarks/react.bench.tsx`. Charts live in `benchmarks/charts/` and use the
-same measurements as the tables.
+in `benchmarks/react.bench.tsx`. Charts live in `benchmarks/charts/` and are
+generated from `benchmarks/charts/data.json`:
 
-## What this doesn’t measure
+```bash
+bun run bench:charts
+```
+
+Refresh `benchmarks/charts/data.json` from a new benchmark run before
+regenerating the images. The script requires `rsvg-convert` (`brew install
+librsvg` on macOS).
+
+## Try it in your app
+
+The fastest way to evaluate a state library is still your own screen.
+
+```bash
+npm install super-tiny-signal
+```
+
+Build one screen with a signal, a computed value, and a store field. If the
+trade-offs fit, the [quick start](../README.md#quick-start) takes you from
+there.
+
+## What these numbers don’t measure
 
 - Browser layout, paint, or compositor time. The React harness uses happy-dom,
   not Chromium.
@@ -355,7 +435,8 @@ same measurements as the tables.
   cost.
 
 Absolute numbers move with hardware, runtime version, JIT warm-up, and memory
-pressure. Native cells can move by 10–20% between runs, especially the
-subscription rows. React cells can move by roughly 20% between full-suite runs.
-Treat differences under about 15% as ties unless they reproduce across runs,
-and run the benchmark on your target environment before drawing conclusions.
+pressure. Native cells can move between runs, and the subscription rows are
+especially sensitive to process and allocator state. React cells can move by
+roughly 20% between full-suite runs. Treat small differences as ties unless
+they reproduce across runs, and benchmark on your target environment before
+drawing conclusions.

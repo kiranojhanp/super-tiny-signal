@@ -1,8 +1,6 @@
 /**
  * Graph primitives: intrusive dependency lists, node flags and version bookkeeping.
  */
-const DEV_DIAGNOSTICS = false;
-
 export type NodeFlags = number;
 export type Version = number;
 export type Generation = number;
@@ -30,6 +28,8 @@ export interface ReactiveNode {
   
   runEpoch: number;
   runCount: number;
+  /** @internal Called when a computed loses its last subscriber. */
+  onUnwatched?: () => void;
 }
 
 export interface Dependency {
@@ -185,4 +185,57 @@ export function unlinkDependency(e: Dependency): void {
 
   e.prevSub = null;
   e.nextSub = null;
+
+  // A computed that nobody observes has no reason to stay linked to its own
+  // sources. Detach it and mark it dirty so a later read recomputes from a
+  // clean slate. Direct reads do not trigger this: only losing the last
+  // subscriber does, so an unobserved computed still memoizes between reads.
+  if (
+    s.firstSub === null &&
+    s.fn !== null &&
+    (s.flags & NodeFlag.Watch) === 0
+  ) {
+    scheduleUnwatched(s);
+  }
+}
+
+const unwatchedQueue: ReactiveNode[] = [];
+let drainingUnwatched = false;
+
+/**
+ * Detach unobserved computeds iteratively. A detached computed may itself be a
+ * source of another computed that just lost its last subscriber, so the work
+ * is a queue rather than recursion.
+ */
+function scheduleUnwatched(node: ReactiveNode): void {
+  unwatchedQueue.push(node);
+  if (drainingUnwatched) return;
+
+  drainingUnwatched = true;
+  try {
+    while (unwatchedQueue.length !== 0) {
+      const candidate = unwatchedQueue.pop()!;
+
+      if (
+        candidate.firstSub !== null ||
+        candidate.fn === null ||
+        (candidate.flags & (NodeFlag.Watch | NodeFlag.Busy)) !== 0
+      ) {
+        continue;
+      }
+
+      dropDependenciesAfter(candidate, null);
+      candidate.flags |= NodeFlag.Dirty;
+
+      if (candidate.onUnwatched !== undefined) {
+        try {
+          candidate.onUnwatched();
+        } catch (error) {
+          console.error("Unobserved callback failed:", error);
+        }
+      }
+    }
+  } finally {
+    drainingUnwatched = false;
+  }
 }

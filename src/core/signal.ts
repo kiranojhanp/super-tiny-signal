@@ -1,13 +1,24 @@
-import type { EqualsFn, Getter, Setter } from "../types/index.js";
+import type {
+  EqualsFn,
+  Getter,
+  ReadonlySignal,
+  Setter,
+} from "../types/index.js";
 import { createReactiveNode } from "./reactive/graph.js";
-import { readValue, writeValue, peekValue } from "./reactive/engine.js";
+import {
+  peekValue,
+  readValue,
+  triggerNode,
+  writeValue,
+} from "./reactive/engine.js";
 import {
   drainQueue,
   batchDepth,
   queueSize,
-  registerBatchEndHook,
+  setBatchEndHook,
 } from "./reactive/scheduler.js";
-import { effect, handleEffectError, untracked } from "./effect.js";
+import { handleEffectError, untracked } from "./effect.js";
+import { ReactiveError } from "./errors.js";
 
 const BRAND = Symbol.for("super-tiny-signal");
 
@@ -45,56 +56,46 @@ export function addSignalWriteListener<T>(
 
 function addChangeListener<T>(
   sig: Signal<T>,
-  listener: (value: T) => void
+  listener: ChangeListener<T>
 ): () => void {
   const listeners =
-    sig._changeListeners ??
-    (sig._changeListeners = new Set<ChangeListener<T>>());
+    sig._listeners ?? (sig._listeners = new Set<ChangeListener<T>>());
   if (!listeners.has(listener)) {
     listeners.add(listener);
     changeListenerCount++;
   }
   return () => {
     if (listeners.delete(listener)) changeListenerCount--;
-    if (listeners.size === 0) sig._changeListeners = null;
+    if (listeners.size === 0) sig._listeners = null;
   };
 }
 
-/**
- * Deliver queued signal listener callbacks once per batch. Listener errors are
- * isolated the way effect errors are: logged, not allowed to tear down other
- * listeners or the graph.
- * @internal
- */
-export function flushSignalListeners(): void {
+function flushSignalListeners(): void {
   if (flushingListeners || pendingListenerSignals.size === 0) return;
 
   flushingListeners = true;
+  let iterations = 0;
+
   try {
-    let iterations = 0;
-    while (pendingListenerSignals.size > 0) {
+    while (pendingListenerSignals.size !== 0) {
       if (++iterations > 100) {
         pendingListenerSignals.clear();
-        throw new Error(
-          "Signal listener flush exceeded maximum iterations (100). " +
-            "This likely indicates an infinite loop where listeners keep scheduling themselves."
+        throw new ReactiveError(
+          "LISTENER_FLUSH",
+          "Signal listener flush exceeded 100 iterations."
         );
       }
+
       const signals = Array.from(pendingListenerSignals);
       pendingListenerSignals.clear();
 
       for (const sig of signals) {
-        const listeners = sig._changeListeners;
-        if (listeners === null || listeners.size === 0) continue;
+        const listeners = sig._listeners;
+        if (listeners === null) continue;
+
         const value = sig.peek();
-        // Snapshot so additions during notification wait for the next write,
-        // while deletions (unsubscribe) are honored immediately.
-        // Iterate the live set: deletions (unsubscribe during notification)
-        // are honored immediately, and the budget prevents a listener that
-        // keeps adding new listeners from running forever in one pass.
         let budget = listeners.size;
-        // One untracked boundary for the whole group instead of one per
-        // listener; callback reads must never become dependencies.
+
         untracked(() => {
           for (const listener of listeners) {
             if (budget-- <= 0) break;
@@ -112,7 +113,7 @@ export function flushSignalListeners(): void {
   }
 }
 
-registerBatchEndHook(flushSignalListeners);
+setBatchEndHook(flushSignalListeners);
 
 /**
  * A signal handle.
@@ -122,13 +123,13 @@ registerBatchEndHook(flushSignalListeners);
  * destructuring (`const [get, set] = signal(0)`) and the `Signal` class
  * constructor used by the store.
  */
-export class Signal<T> {
+export class Signal<T> implements ReadonlySignal<T> {
   /** @internal */
   _node: ReturnType<typeof createReactiveNode>;
   /** @internal */
   _writeListeners: Set<WriteListener> | null = null;
   /** @internal */
-  _changeListeners: Set<ChangeListener<T>> | null = null;
+  _listeners: Set<ChangeListener<T>> | null = null;
   private _equals?: EqualsFn<T>;
 
   /** Brand used to identify this library's signals. */
@@ -155,41 +156,57 @@ export class Signal<T> {
   set value(newValue: T) {
     // Only pay for an indirection when a custom equality function was given.
     // The kernel already implements Object.is for the default case.
-    if (this._equals !== undefined && this._equals(this.peek(), newValue)) {
-      return;
-    }
+    if (this._equals?.(this.peek(), newValue)) return;
     try {
       if (!writeValue(this._node, newValue)) return;
-
-      if (writeListenerCount !== 0 || changeListenerCount !== 0) {
-        const writeListeners = this._writeListeners;
-        if (writeListeners !== null) {
-          // Direct iteration avoids a per-write array allocation. Store
-          // invalidation listeners never mutate this set during notification.
-          for (const listener of writeListeners) listener();
-        }
-
-        if (this._changeListeners !== null) {
-          pendingListenerSignals.add(this as unknown as Signal<unknown>);
-        }
-      }
-
-      if (batchDepth !== 0 || flushingListeners) return;
-      if (queueSize !== 0) {
-        drainQueue();
-        return;
-      }
-      if (
-        changeListenerCount !== 0 &&
-        pendingListenerSignals.size !== 0
-      ) {
-        flushSignalListeners();
-      }
+      this.notifyChange();
     } catch (error) {
       // The host drains synchronously. Preserve the library's contract:
       // effect/computed failures are reported, cycle guards propagate.
       handleEffectError(error);
     }
+  }
+
+  private notifyChange(): void {
+    if (writeListenerCount !== 0) {
+      const writeListeners = this._writeListeners;
+      if (writeListeners !== null) {
+        // Direct iteration avoids a per-write array allocation. Store
+        // invalidation listeners never mutate this set during notification.
+        for (const listener of writeListeners) listener();
+      }
+    }
+
+    if (changeListenerCount !== 0 && this._listeners !== null) {
+      pendingListenerSignals.add(this as unknown as Signal<unknown>);
+    }
+
+    if (batchDepth !== 0 || flushingListeners) return;
+    if (queueSize !== 0) {
+      drainQueue();
+      return;
+    }
+    if (changeListenerCount !== 0 && pendingListenerSignals.size !== 0) {
+      flushSignalListeners();
+    }
+  }
+
+  /**
+   * Force dependents to observe a change even though `.value` did not change.
+   * Useful after mutating an array or object in place.
+   */
+  trigger(): void {
+    try {
+      triggerNode(this._node);
+      this.notifyChange();
+    } catch (error) {
+      handleEffectError(error);
+    }
+  }
+
+  /** Write `updater(current)`. The updater reads the current value untracked. */
+  update(updater: (previous: T) => T): void {
+    this.value = updater(this.peek());
   }
 
   peek(): T {
@@ -199,8 +216,6 @@ export class Signal<T> {
   subscribe(listener: (value: T) => void): () => void {
     const unsubscribe = addChangeListener(this, listener);
     try {
-      // Match the historical effect-based contract: the listener runs once
-      // immediately, and its own reads do not become dependencies.
       untracked(() => listener(this.peek()));
     } catch (error) {
       unsubscribe();

@@ -6,7 +6,7 @@ import { effect } from "../core/effect.js";
 import type { Computed } from "../core/computed.js";
 import { addSignalWriteListener, type Signal } from "../core/signal.js";
 import { setBatchEventHook } from "../core/reactive/scheduler.js";
-import type { Store } from "../types/index.js";
+import type { StateData, Store } from "../types/index.js";
 
 export const DEVTOOLS_GLOBAL_KEY = "__SUPER_TINY_SIGNAL__";
 
@@ -73,7 +73,7 @@ export type DevtoolsStore<T extends Record<string, unknown>> = Omit<
   "setState"
 > & {
   setState(
-    partial: Partial<T> | ((state: T) => Partial<T>),
+    partial: Partial<StateData<T>> | ((state: T) => Partial<StateData<T>>),
     action?: DevtoolsAction
   ): void;
   action<Args extends unknown[], Result>(

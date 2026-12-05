@@ -49,8 +49,9 @@ adapter, and devtools are thin layers over the same signal runtime.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/core` | signals, computed/async computed, effects, scheduling |
+| `src/core` | signals, computed/async computed, effects, ownership, scheduling |
 | `src/core/reactive` | graph edges, version validation, watcher queue, stack safety |
+| `src/core/owner.ts` | effect/root ownership, `onCleanup`, disposal order |
 | `src/store` | store creation, actions, snapshots, subscriptions, selectors |
 | `src/persist` | persistence lifecycle, JSON storage, IndexedDB storage |
 | `src/dom` | `bindText`, `bindAttr`, `on`, node cleanup |
@@ -60,7 +61,9 @@ adapter, and devtools are thin layers over the same signal runtime.
 | `src/utils` | `deepEqual` and `shallow` equality |
 
 The core, store, persist, DOM, and hooks entries never import React. React is an
-optional peer used only by `super-tiny-signal/react`.
+optional peer used only by `super-tiny-signal/react`. The core also does not
+import DOM code: DOM bindings use an internal node-scoped effect helper, so
+`super-tiny-signal/core` works in Node and SSR without the DOM lib.
 
 ## Package formats
 

@@ -6,6 +6,7 @@ const DEV_DIAGNOSTICS = false;
 import { NodeFlag, STACK_BASE_CAPACITY, STACK_TRIM_THRESHOLD } from "./graph.js";
 import type { Cleanup, NodeFlags, ReactiveNode, ComputeFn } from "./graph.js";
 import { validateWatcher, createReactiveNode, disposeNode, executeNode, setWakeHandler, untracked } from "./engine.js";
+import { ReactiveError } from "../errors.js";
 
 let queue: (ReactiveNode | null)[] = new Array<ReactiveNode | null>(STACK_BASE_CAPACITY).fill(null);
 let mask = STACK_BASE_CAPACITY - 1;
@@ -18,21 +19,15 @@ export let queueSize = 0;
 
 export let batchDepth = 0;
 
-const batchEndHooks: Array<() => void> = [];
+let batchEndHook: (() => void) | null = null;
 
-/**
- * Register work that must run once the outermost batch (or synchronous drain)
- * completes. Used by signal listeners; it does not participate in the graph.
- * @internal
- */
-export function registerBatchEndHook(hook: () => void): void {
-  batchEndHooks.push(hook);
+/** @internal Register work that runs after the outermost batch drains. */
+export function setBatchEndHook(hook: () => void): void {
+  batchEndHook = hook;
 }
 
 function runBatchEndHooks(): void {
-  if (batchDepth !== 0) return;
-
-  for (let i = 0; i < batchEndHooks.length; i++) batchEndHooks[i]();
+  if (batchDepth === 0 && batchEndHook !== null) batchEndHook();
 }
 
 type BatchEventHook = (phase: "begin" | "end") => void;
@@ -179,9 +174,9 @@ function drainLoop(failed: boolean, first: unknown): void {
       queueSize = 0;
       head = 0;
       batchDepth = 0;
-      throw new Error(
-        "Effect flush exceeded maximum iterations (100). " +
-          "This likely indicates an infinite loop where effects keep scheduling themselves."
+      throw new ReactiveError(
+        "EFFECT_FLUSH",
+        "Effect flush exceeded maximum iterations (100)."
       );
     }
 
@@ -240,15 +235,9 @@ export function batch<T>(fn: () => T): T {
   }
   if (--batchDepth === 0) {
     flushQueue();
-    // `flushQueue` returns early when only signal listeners (no graph
-    // watchers) are pending, so always run the hooks here too.
     runBatchEndHooks();
     if (outermost && batchEventHook !== null) batchEventHook("end");
   }
 
   return value;
-}
-
-export function queueCapacity(): number {
-  return queue.length;
 }

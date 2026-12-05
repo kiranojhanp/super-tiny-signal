@@ -2,36 +2,36 @@
   "tolerance": 0.05,
   "entries": {
     ".": {
-      "raw": 11576,
-      "gzip": 4083
+      "raw": 12082,
+      "gzip": 4258
     },
     "./core": {
-      "raw": 11576,
-      "gzip": 4083
+      "raw": 12082,
+      "gzip": 4259
     },
     "./store": {
-      "raw": 14760,
-      "gzip": 5378
+      "raw": 15022,
+      "gzip": 5522
     },
     "./persist": {
-      "raw": 11621,
-      "gzip": 4334
+      "raw": 12034,
+      "gzip": 4513
     },
     "./dom": {
-      "raw": 5393,
-      "gzip": 2264
+      "raw": 6363,
+      "gzip": 2636
     },
     "./hooks": {
-      "raw": 9173,
-      "gzip": 3341
+      "raw": 9586,
+      "gzip": 3522
     },
     "./react": {
-      "raw": 10826,
-      "gzip": 3996
+      "raw": 11088,
+      "gzip": 4098
     },
     "./devtools": {
-      "raw": 12503,
-      "gzip": 4634
+      "raw": 13033,
+      "gzip": 4841
     }
   }
 }
