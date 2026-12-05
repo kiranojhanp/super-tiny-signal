@@ -44,6 +44,12 @@ flowchart TD
 `getState()` returns a plain snapshot with signals unwrapped. Utility methods and
 actions are included in the snapshot; functions are not persisted as JSON.
 
+The snapshot object is cached: repeated `getState()` calls return the same
+reference until a write invalidates it (`setState` or a direct
+`store.field.value = next`). Treat the returned object as read-only; read live
+values through the signal fields when you need the absolute latest value.
+`getInitialState()` keeps returning the original snapshot.
+
 Reserved store property names are `getState`, `setState`, and `subscribe`.
 Attempting to initialize a field with one of those names throws.
 

@@ -5,6 +5,79 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Performance
+
+- `store.getState()` now returns a cached snapshot until a write invalidates it.
+  A store-level version counter is bumped by `setState()` and by direct field
+  writes (`store.count.value = n`); `getInitialState()` still returns the
+  original snapshot. `store.getState()` x1,000,000 drops from 397.89 ms to
+  4.71 ms.
+- Signal-backed store fields now use a cheap write listener instead of one
+  reactive watcher effect per key, removing 2,000 graph nodes from a 2,000-key
+  store. Computed fields keep a watcher because they have no write event.
+- `Signal.subscribe()` now uses a plain listener set notified once per batch
+  instead of allocating a watcher node per listener. The 1,000-listener fanout
+  drops from 3.07 ms to 0.69 ms (Zustand: 1.27 ms), and unsubscribing during
+  notification is honored.
+- `store.setState` x100,000 drops from 46.11 ms to 5.51 ms (Zustand: 7.44 ms)
+  after avoiding a snapshot rebuild on every write.
+- Selector notification x100,000 drops from 113.33 ms to 63.07 ms. React
+  `useStoreSelector` with 1,000 components x100 updates drops from 294.12 ms to
+  72.80 ms.
+- Added native store/subscription benchmarks and `benchmarks/react.bench.tsx`.
+  Full before/after tables are in `benchmarks/README.md`.
+
+### Added
+
+- `super-tiny-signal/devtools` entry (dev-only, opt-in):
+  - Typed event bus on `window.__SUPER_TINY_SIGNAL__` for store actions, signal
+    writes, computed/effect runs, batch boundaries, hydration lifecycle, and
+    errors.
+  - `devtools(store, { name, actionName?, enabled? })` store middleware with
+    named actions, `store.action(name, fn)`, automatic Redux DevTools connection,
+    and time travel by replaying `setState`.
+  - `inspectSignal(signal, name?)` and `inspectComputed(computed, name?)` with
+    disposers; signal names fall back to the existing `{ name }` option.
+  - Automatic `hydration:start` / `hydration:finish` events for persisted stores.
+  - The root entry does not import devtools; core pays only a null batch-hook
+    check when the entry is unused.
+- Tests for event shape, action naming, time travel, hydration events, and
+  disabled mode.
+- Tests for snapshot identity and direct-write invalidation, per-field watcher
+  removal, coalesced notifications, unsubscribe during notification,
+  `onSubscriberError` isolation, and batched `Signal.subscribe` delivery.
+
+### Fixed
+
+- The root and React entry points now share one runtime. Before this change the
+  build bundled a private copy of the reactive engine into each entry, so a
+  signal created with `super-tiny-signal` never updated `useSignalValue` from
+  `super-tiny-signal/react`. Added `tests/package/cross-entry.test.tsx` (runs
+  against built output after `bun run build`) and wired it into CI.
+
+### Packaging / release
+
+- Replaced tsup with tsdown (Rolldown-based) code-split builds. ESM and CJS
+  entries share hashed runtime chunks, so every entry uses one engine instance.
+  In the bundler bake-off this cut published JS from 31.6 kB to 21.7 kB gzip
+  (~31%) and consumer core bundles from 4.41 kB to 4.03 kB gzip (~9%) versus the
+  previous tsup build.
+- Added `super-tiny-signal/core`, `./store`, `./persist`, `./dom`, and `./hooks`
+  exports alongside `./react` and `./devtools`. The root entry re-exports the
+  framework-agnostic subpaths for compatibility.
+- Added a committed size baseline (`size-baseline.json`) and `bun run test:size`,
+  which bundles a representative consumer for every entry with `Bun.build` and
+  fails CI when minified or gzip bytes grow more than 5%. `bun run size` prints
+  the table; `bun run size:update` refreshes the baseline.
+- Added a consumer typecheck against the built declarations
+  (`bun run test:types:package`) and extended dist verification to every ESM/CJS
+  entry with export-name parity.
+- Documented the single-runtime design, subpath imports, and measured size table
+  in `README.md`, `docs/README.md`, and `docs/getting-started.md`, and clarified
+  the recommended root-signal/React-hook import style in `docs/react.md`.
+
 ## [0.1.2] - 2026-12-03
 
 No intentional breaking API changes. This release focuses on async/persistence

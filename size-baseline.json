@@ -1,0 +1,37 @@
+{
+  "tolerance": 0.05,
+  "entries": {
+    ".": {
+      "raw": 11576,
+      "gzip": 4136
+    },
+    "./core": {
+      "raw": 11576,
+      "gzip": 4152
+    },
+    "./store": {
+      "raw": 14583,
+      "gzip": 5430
+    },
+    "./persist": {
+      "raw": 11621,
+      "gzip": 4425
+    },
+    "./dom": {
+      "raw": 5393,
+      "gzip": 2317
+    },
+    "./hooks": {
+      "raw": 9173,
+      "gzip": 3426
+    },
+    "./react": {
+      "raw": 10811,
+      "gzip": 4053
+    },
+    "./devtools": {
+      "raw": 11618,
+      "gzip": 4315
+    }
+  }
+}

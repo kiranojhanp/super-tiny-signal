@@ -1,9 +1,29 @@
-import { copyFile, readFile, writeFile } from "node:fs/promises";
+import { access, readFile, writeFile } from "node:fs/promises";
 
-await copyFile("dist/index.d.ts", "dist/index.d.cts");
-await copyFile("dist/react/index.d.ts", "dist/react/index.d.cts");
+const entries = [
+  "index",
+  "core/index",
+  "store/index",
+  "persist/index",
+  "dom/index",
+  "hooks/index",
+  "react/index",
+  "devtools/index",
+];
 
-// The bundler drops module-level directives. React consumers need the client
+// Fail the build early if a public entry or declaration is missing.
+for (const entry of entries) {
+  for (const extension of [".js", ".cjs", ".d.ts", ".d.cts"]) {
+    const file = `dist/${entry}${extension}`;
+    try {
+      await access(file);
+    } catch {
+      throw new Error(`missing build output: ${file}`);
+    }
+  }
+}
+
+// The bundler can drop module-level directives. React consumers need the client
 // boundary preserved for Next.js App Router / RSC.
 for (const file of ["dist/react/index.js", "dist/react/index.cjs"]) {
   const source = await readFile(file, "utf8");

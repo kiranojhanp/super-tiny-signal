@@ -13,7 +13,9 @@ import {
   computed as stsComputed,
   effect as stsEffect,
   batch as stsBatch,
+  createStore as stsCreateStore,
 } from "../src/index.js";
+import { flushEffects as stsFlushEffects } from "../src/core/effect.js";
 import {
   signal as preactSignal,
   computed as preactComputed,
@@ -326,6 +328,164 @@ async function add(benchmark: string, runners: Runners): Promise<void> {
       if (runs !== expected) throw new Error(`preact fanout ${runs}`);
     },
   });
+}
+
+// ------------------------------ 1,000 signal.subscribe listeners x100 updates
+{
+  const SUBSCRIBERS = 1_000;
+  const UPDATES = 100;
+  const expected = SUBSCRIBERS * UPDATES;
+
+  await add(
+    `${SUBSCRIBERS.toLocaleString("en-US")} signal.subscribe x${UPDATES} updates`,
+    {
+      sts: () => {
+        const sig = stsSignal(0);
+        let runs = 0;
+        const handles: Array<() => void> = new Array(SUBSCRIBERS);
+        for (let i = 0; i < SUBSCRIBERS; i++) {
+          handles[i] = sig.subscribe(() => {
+            runs++;
+          });
+        }
+        runs = 0;
+        for (let i = 1; i <= UPDATES; i++) sig.value = i;
+        for (const stop of handles) stop();
+        if (runs !== expected) throw new Error(`sts subscribe fanout ${runs}`);
+      },
+      zustand: () => {
+        const store = createZustandStore(() => ({ value: 0 }));
+        let runs = 0;
+        const handles: Array<() => void> = new Array(SUBSCRIBERS);
+        for (let i = 0; i < SUBSCRIBERS; i++) {
+          handles[i] = store.subscribe(() => {
+            runs++;
+          });
+        }
+        for (let i = 1; i <= UPDATES; i++) store.setState({ value: i });
+        for (const stop of handles) stop();
+        if (runs !== expected) throw new Error(`zustand fanout ${runs}`);
+      },
+    }
+  );
+}
+
+// --------------------------------------- store.setState partial x100,000
+{
+  const N = 100_000;
+
+  await add(`store.setState partial x${N.toLocaleString("en-US")}`, {
+    sts: () => {
+      const store = stsCreateStore(() => ({ a: 0, b: 0, c: 0 }));
+      for (let i = 0; i < N; i++) store.setState({ a: i });
+      if (store.a.value !== N - 1) throw new Error("sts store setState");
+    },
+    zustand: () => {
+      const store = createZustandStore(() => ({ a: 0, b: 0, c: 0 }));
+      for (let i = 0; i < N; i++) store.setState({ a: i });
+      if (store.getState().a !== N - 1) throw new Error("zustand store setState");
+    },
+  });
+}
+
+// --------------------------------------------- store.getState x1,000,000
+{
+  const N = 1_000_000;
+
+  await add(`store.getState x${N.toLocaleString("en-US")}`, {
+    sts: () => {
+      const store = stsCreateStore(() => ({ a: 1, b: 2, c: 3 }));
+      let sum = 0;
+      for (let i = 0; i < N; i++) sum += store.getState().a;
+      if (sum !== N) throw new Error("sts store getState");
+    },
+    zustand: () => {
+      const store = createZustandStore(() => ({ a: 1, b: 2, c: 3 }));
+      let sum = 0;
+      for (let i = 0; i < N; i++) sum += store.getState().a;
+      if (sum !== N) throw new Error("zustand store getState");
+    },
+  });
+}
+
+// --------------------------------------- selector notification x100,000
+{
+  const N = 100_000;
+
+  await add(`selector notification x${N.toLocaleString("en-US")}`, {
+    sts: () => {
+      const store = stsCreateStore(() => ({ a: 0, b: 0 }));
+      let calls = 0;
+      const stop = store.subscribe(
+        (state) => state.a,
+        () => {
+          calls++;
+        }
+      );
+      for (let i = 1; i <= N; i++) {
+        store.setState({ a: i });
+        stsFlushEffects();
+      }
+      stop();
+      if (calls !== N) throw new Error(`sts selector ${calls}`);
+    },
+    zustand: () => {
+      const store = createZustandStore(() => ({ a: 0, b: 0 }));
+      let calls = 0;
+      let current = store.getState().a;
+      const stop = store.subscribe((state) => {
+        if (state.a !== current) {
+          current = state.a;
+          calls++;
+        }
+      });
+      for (let i = 1; i <= N; i++) store.setState({ a: i });
+      stop();
+      if (calls !== N) throw new Error(`zustand selector ${calls}`);
+    },
+  });
+}
+
+// -------------------------------- 1,000 plain subscribers x100 updates
+{
+  const SUBSCRIBERS = 1_000;
+  const UPDATES = 100;
+  const expected = SUBSCRIBERS * UPDATES;
+
+  await add(
+    `store ${SUBSCRIBERS.toLocaleString("en-US")} subscribers x${UPDATES} updates`,
+    {
+      sts: () => {
+        const store = stsCreateStore(() => ({ value: 0 }));
+        let runs = 0;
+        const handles: Array<() => void> = new Array(SUBSCRIBERS);
+        for (let i = 0; i < SUBSCRIBERS; i++) {
+          handles[i] = store.subscribe(() => {
+            runs++;
+          });
+        }
+        for (let i = 1; i <= UPDATES; i++) {
+          store.setState({ value: i });
+          stsFlushEffects();
+        }
+        for (const stop of handles) stop();
+        if (runs !== expected) throw new Error(`sts store fanout ${runs}`);
+      },
+      zustand: () => {
+        const store = createZustandStore(() => ({ value: 0 }));
+        let runs = 0;
+        const handles: Array<() => void> = new Array(SUBSCRIBERS);
+        for (let i = 0; i < SUBSCRIBERS; i++) {
+          handles[i] = store.subscribe(() => {
+            runs++;
+          });
+        }
+        for (let i = 1; i <= UPDATES; i++) store.setState({ value: i });
+        for (const stop of handles) stop();
+        if (runs !== expected) throw new Error(`zustand store fanout ${runs}`);
+      },
+    }
+  );
 }
 
 // ------------------------------------------------------ computed chains

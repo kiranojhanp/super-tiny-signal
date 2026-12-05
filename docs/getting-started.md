@@ -319,6 +319,31 @@ function Counter() {
 See [React integration](react.md) for Provider, store hooks, selectors,
 Suspense, hydration, and SSR.
 
+## Entry points
+
+The root entry remains the compatibility import. Prefer a subpath when you only
+need one layer:
+
+| Import | Contents |
+| --- | --- |
+| `super-tiny-signal` | All framework-agnostic exports |
+| `super-tiny-signal/core` | Signals, computed/async computed, effects, batch, action, equality |
+| `super-tiny-signal/store` | `createStore` and store types |
+| `super-tiny-signal/persist` | `persist` and storage adapters |
+| `super-tiny-signal/dom` | `bindText`, `bindAttr`, `on` |
+| `super-tiny-signal/hooks` | Framework-agnostic `useState`, `useMemo`, `useEffect` |
+| `super-tiny-signal/react` | React adapter (optional peer) |
+| `super-tiny-signal/devtools` | Dev-only event bus, middleware, inspectors |
+
+```ts
+import { signal, computed } from "super-tiny-signal/core";
+import { createStore } from "super-tiny-signal/store";
+```
+
+`super-tiny-signal/core` does not import store, persistence, DOM, React, or
+devtools code. The same source builds every entry, so signals created through
+one entry work with hooks from `super-tiny-signal/react`.
+
 ## Full exports
 
 ```ts
@@ -359,7 +384,11 @@ bun install
 bun test
 bun run test:types
 bun run build
+bun run test:cross-entry
+bun run test:types:package
+bun run test:size
 bun run test:build
 bun run test:dist
 bun run bench
+bun run size
 ```

@@ -1,0 +1,170 @@
+# Devtools
+
+`super-tiny-signal/devtools` is a dev-only, opt-in entry point. It is not
+imported by the root entry, so builds that never import it ship no devtools
+code. Keep it out of production bundles (or gate the import behind a development
+check).
+
+```bash
+npm install super-tiny-signal
+```
+
+```ts
+import {
+  devtools,
+  getDevtoolsBus,
+  inspectSignal,
+  inspectComputed,
+} from "super-tiny-signal/devtools";
+```
+
+## Event bus
+
+The bus is available on `window.__SUPER_TINY_SIGNAL__` (or `globalThis` in
+non-browser runtimes). It records the last 1,000 events and fans out to
+subscribers.
+
+```ts
+import { getDevtoolsBus } from "super-tiny-signal/devtools";
+
+const bus = getDevtoolsBus();
+
+const unsubscribe = bus.subscribe((event) => {
+  console.log(event.type, event);
+});
+
+bus.getEvents(); // readonly snapshot of recent events
+unsubscribe();
+```
+
+| Event | Payload |
+| --- | --- |
+| `store:action` | `name`, `storeName`, `partial`, `prevState`, `nextState`, `timestamp` |
+| `signal:write` | `name`, `prev`, `next`, `timestamp` |
+| `computed:run` | `name`, `value`, `duration`, `timestamp` |
+| `effect:run` | `name`, `duration`, `timestamp` |
+| `batch:begin` / `batch:end` | `timestamp` |
+| `hydration:start` / `hydration:finish` | `storeName`, `timestamp` |
+| `error` | `source`, `error`, `timestamp` |
+
+`batch:begin` / `batch:end` are emitted for the outermost `batch()` only.
+
+## Store middleware
+
+```ts
+import { createStore } from "super-tiny-signal";
+import { devtools } from "super-tiny-signal/devtools";
+
+const base = createStore(() => ({ count: 0 }));
+
+const store = devtools(base, {
+  name: "counter",
+  // Optional: name used for direct setState calls.
+  // Defaults to "counter/setState".
+  actionName: "update",
+});
+
+store.setState({ count: 1 });
+// -> store:action { name: "update", ... }
+
+const increment = store.action("counter/increment", () => {
+  store.setState((state) => ({ count: state.count + 1 }));
+});
+
+increment();
+// -> store:action { name: "counter/increment", ... }
+```
+
+Use the returned store. Actions defined in the original initializer still work,
+but only calls through the returned `setState` or `store.action(...)` are named
+in devtools events.
+
+### Redux DevTools
+
+When `window.__REDUX_DEVTOOLS_EXTENSION__` exists, `devtools()` connects
+automatically and sends each named action with the next state. Time travel is
+supported by replaying `setState` with the state Redux DevTools sends back.
+
+```ts
+const store = devtools(base, { name: "counter" });
+```
+
+No Redux dependency is added; the extension is detected at runtime.
+
+### Disable explicitly
+
+```ts
+const store = devtools(base, { name: "counter", enabled: false });
+```
+
+`enabled: false` wraps the store (including `action`) but emits no events and
+does not connect to Redux DevTools.
+
+## Inspecting signals and computed values
+
+```ts
+import { signal, computed } from "super-tiny-signal";
+import {
+  inspectSignal,
+  inspectComputed,
+} from "super-tiny-signal/devtools";
+
+const count = signal(0, { name: "count" });
+const doubled = computed(() => count.value * 2);
+
+const stopSignal = inspectSignal(count);
+const stopComputed = inspectComputed(doubled, "doubled");
+
+count.value = 1;
+// signal:write { name: "count", prev: 0, next: 1 }
+// computed:run { name: "doubled", value: 2, ... }
+// effect:run { name: "doubled:observe", duration, ... }
+
+stopSignal();
+stopComputed();
+```
+
+`inspectSignal` uses the signal's `{ name }` option when no explicit name is
+passed. Each inspector returns a disposer.
+
+## Hydration
+
+If a store uses `persist()`, `devtools(store, ...)` subscribes to its hydration
+lifecycle and emits `hydration:start` / `hydration:finish` events. Attach
+devtools synchronously after creating the store so the events are observed.
+
+```ts
+const store = devtools(
+  createStore(persist(initializer, { name: "settings", storage })),
+  { name: "settings" }
+);
+```
+
+## Production and tree-shaking
+
+- The root entry never imports `super-tiny-signal/devtools`.
+- `sideEffects: false` is preserved; an unused import is tree-shaken.
+- The only always-on hook in core is a null check for batch begin/end. It is
+  `null` unless the devtools entry is loaded.
+- Use a development-only dynamic import if you want devtools in development but
+  zero bytes in production:
+
+```ts
+if (import.meta.env?.DEV) {
+  void import("super-tiny-signal/devtools").then(({ devtools }) => {
+    devtools(store, { name: "counter" });
+  });
+}
+```
+
+## Types
+
+```ts
+import type {
+  DevtoolsBus,
+  DevtoolsEvent,
+  DevtoolsEventListener,
+  DevtoolsOptions,
+  DevtoolsStore,
+} from "super-tiny-signal/devtools";
+```

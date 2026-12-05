@@ -32,6 +32,12 @@ The adapter uses `useSyncExternalStore`, cached snapshots, and cached
 observations. It is StrictMode-safe, concurrent-safe (no torn snapshots), and
 SSR-safe (`getServerSnapshot` is provided). React 18+ is required.
 
+The React subpath and the root entry share one runtime module instance. Importing
+`signal` from `super-tiny-signal` and `useSignalValue` from
+`super-tiny-signal/react` is supported and recommended; there is no need to
+import signals from the React subpath. See
+[architecture and package formats](README.md#one-runtime-across-entry-points).
+
 ## Signal hooks
 
 ```tsx

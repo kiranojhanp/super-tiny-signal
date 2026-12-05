@@ -22,19 +22,25 @@
   "author": "Kiran Ojha <kiranojha1226@gmail.com>",
   "type": "module",
   "scripts": {
-    "build": "tsup && node scripts/postbuild.mjs",
+    "build": "tsdown && node scripts/postbuild.mjs",
     "test": "bun test",
     "test:watch": "bun test --watch",
     "test:reliability": "bun test tests/reliability",
     "test:security": "bun test tests/security",
     "test:performance": "bun test tests/performance",
     "test:react": "bun test tests/react",
-    "bench": "bun run benchmarks/native.bench.ts",
+    "bench": "bun run benchmarks/native.bench.ts && bun run benchmarks/react.bench.tsx",
+    "bench:react": "bun run benchmarks/react.bench.tsx",
     "release": "npx bumpp --commit --push --tag",
     "test:types": "tsc -p tsconfig.json --noEmit",
     "test:build": "publint --strict",
     "test:dist": "node scripts/verify-dist.mjs",
-    "prepublishOnly": "bun test && bun run test:types && bun run build && bun run test:build && bun run test:dist"
+    "test:cross-entry": "bun test tests/package/cross-entry.test.tsx",
+    "test:types:package": "tsc -p tsconfig.package.json --noEmit",
+    "size": "bun run scripts/size.mjs",
+    "size:update": "bun run scripts/size.mjs --update",
+    "test:size": "bun run scripts/size.mjs --check",
+    "prepublishOnly": "bun test && bun run test:types && bun run build && bun run test:cross-entry && bun run test:build && bun run test:dist && bun run test:types:package && bun run test:size"
   },
   "keywords": [
     "signals",
@@ -59,7 +65,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tinybench": "6.2.5",
-    "tsup": "^8.3.6",
+    "tsdown": "0.23.8",
     "typescript": "^5.7.3",
     "zustand": "5.1.0"
   },
@@ -75,6 +81,56 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./core": {
+      "import": {
+        "types": "./dist/core/index.d.ts",
+        "default": "./dist/core/index.js"
+      },
+      "require": {
+        "types": "./dist/core/index.d.cts",
+        "default": "./dist/core/index.cjs"
+      }
+    },
+    "./store": {
+      "import": {
+        "types": "./dist/store/index.d.ts",
+        "default": "./dist/store/index.js"
+      },
+      "require": {
+        "types": "./dist/store/index.d.cts",
+        "default": "./dist/store/index.cjs"
+      }
+    },
+    "./persist": {
+      "import": {
+        "types": "./dist/persist/index.d.ts",
+        "default": "./dist/persist/index.js"
+      },
+      "require": {
+        "types": "./dist/persist/index.d.cts",
+        "default": "./dist/persist/index.cjs"
+      }
+    },
+    "./dom": {
+      "import": {
+        "types": "./dist/dom/index.d.ts",
+        "default": "./dist/dom/index.js"
+      },
+      "require": {
+        "types": "./dist/dom/index.d.cts",
+        "default": "./dist/dom/index.cjs"
+      }
+    },
+    "./hooks": {
+      "import": {
+        "types": "./dist/hooks/index.d.ts",
+        "default": "./dist/hooks/index.js"
+      },
+      "require": {
+        "types": "./dist/hooks/index.d.cts",
+        "default": "./dist/hooks/index.cjs"
+      }
+    },
     "./react": {
       "import": {
         "types": "./dist/react/index.d.ts",
@@ -83,6 +139,16 @@
       "require": {
         "types": "./dist/react/index.d.cts",
         "default": "./dist/react/index.cjs"
+      }
+    },
+    "./devtools": {
+      "import": {
+        "types": "./dist/devtools/index.d.ts",
+        "default": "./dist/devtools/index.js"
+      },
+      "require": {
+        "types": "./dist/devtools/index.d.cts",
+        "default": "./dist/devtools/index.cjs"
       }
     },
     "./package.json": "./package.json"

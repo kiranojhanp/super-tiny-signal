@@ -3,7 +3,7 @@ import type {
   PersistenceOptions,
   PersistApi,
   SetState,
-} from "../types";
+} from "../types/index.js";
 import {
   HYDRATED_SIGNAL,
   PERSIST_API,

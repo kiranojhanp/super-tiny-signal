@@ -19,10 +19,10 @@ import {
   settleDependencies,
   rotateDependency,
   unlinkDependency,
-} from "./graph";
-import type { Dependency, NodeFlags, ReactiveNode, TraversalStack } from "./graph";
+} from "./graph.js";
+import type { Dependency, NodeFlags, ReactiveNode, TraversalStack } from "./graph.js";
 
-export { createReactiveNode } from "./graph";
+export { createReactiveNode } from "./graph.js";
 
 const compare = Object.is;
 
@@ -78,7 +78,9 @@ export function writeValue(s: ReactiveNode, value: unknown): boolean {
 
   let e = s.firstSub;
 
-  if (e === null) return false;
+  // The value changed. With no graph subscribers there is no version bump to
+  // do, but callers (signal listeners) still need to know about the commit.
+  if (e === null) return true;
   advanceVersion(s);
 
   for (; e !== null; e = e.nextSub) {

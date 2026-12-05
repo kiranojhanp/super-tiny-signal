@@ -9,6 +9,7 @@ bun test tests/reliability    # property-based, graph, persistence, memory probe
 bun test tests/security       # prototype pollution, tampered storage, DoS, DOM injection
 bun test tests/performance    # scale + memory (spawns isolated GC probes)
 bun test tests/react          # hooks, StrictMode, concurrent rendering, SSR
+bun test tests/devtools       # event bus, action naming, time travel, disable mode
 bun test tests/package        # published package contract and entry points
 ```
 
@@ -17,7 +18,7 @@ bun test tests/package        # published package contract and entry points
 | Directory | Focus |
 | --- | --- |
 | `tests/core` | signal/computed/async-computed behavior, batching, actions, effect lifecycle, regressions |
-| `tests/store` | store creation, snapshots, updates, subscribers, selector equality, error handling |
+| `tests/store` | store creation, cached snapshot identity, direct-write invalidation, updates, subscribers, selector equality, error handling, listener fast path |
 | `tests/persist` | migration, merge, validation, hydration lifecycle, scheduled saves, races |
 | `tests/utils` | `deepEqual` and `shallow`, including Date/RegExp/Map/Set/iterables |
 | `tests/dom` | `bindText`, `bindAttr`, `on`, unsafe URL rejection, node cleanup |
@@ -26,7 +27,8 @@ bun test tests/package        # published package contract and entry points
 | `tests/security` | prototype pollution, tampered/hostile storage, cyclic/deep DoS inputs, DOM injection |
 | `tests/performance` | 10k signals/effects, 1k-deep chains, fan-out, batch vs unbatched, 2k-key store, 100k effect/binding churn |
 | `tests/react` | `useSyncExternalStore` hooks under StrictMode, concurrent/transition updates, provider isolation, selectors, Suspense hydration, SSR, 300–1,000 subscribers, unmount leaks |
-| `tests/package` | dual ESM/CJS exports, conditional declarations, shipped files, optional React peer, provenance metadata |
+| `tests/devtools` | event bus payloads, signal/computed inspectors, action naming, Redux time travel, hydration events, disabled mode |
+| `tests/package` | dual ESM/CJS exports, conditional declarations, shipped files, optional React peer, provenance metadata, cross-entry runtime identity |
 
 ## Conventions
 
@@ -50,12 +52,17 @@ bun test tests/package        # published package contract and entry points
 bun test
 bun run test:types
 bun run build
+bun run test:cross-entry
+bun run test:types:package
+bun run test:size
 bun run test:build
 bun run test:dist
 ```
 
-`test:build` runs `publint --strict`. `test:dist` imports both the ESM and CJS
-entry points and verifies the React subpath.
+`test:build` runs `publint --strict`. `test:dist` imports every ESM and CJS
+entry and checks export-name parity. `test:types:package` typechecks a consumer
+against the built declarations. `test:size` enforces the committed size
+baseline, with `bun run size` printing the current table.
 
 ## Dependencies
 

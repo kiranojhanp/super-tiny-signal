@@ -38,6 +38,15 @@ jobs:
       - name: Build
         run: bun run build
 
+      - name: Cross-entry runtime identity
+        run: bun run test:cross-entry
+
+      - name: Package consumer types
+        run: bun run test:types:package
+
+      - name: Size budget
+        run: bun run test:size
+
       - name: Package lint
         run: bun run test:build
 

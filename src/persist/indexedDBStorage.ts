@@ -1,4 +1,4 @@
-import type { StorageAdapter } from "../types";
+import type { StorageAdapter } from "../types/index.js";
 
 interface ClosableStorageAdapter extends StorageAdapter {
   close(): void;

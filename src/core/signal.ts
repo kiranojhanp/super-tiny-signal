@@ -1,10 +1,118 @@
 import type { EqualsFn, Getter, Setter } from "../types/index.js";
 import { createReactiveNode } from "./reactive/graph.js";
 import { readValue, writeValue, peekValue } from "./reactive/engine.js";
-import { drainQueue, batchDepth, queueSize } from "./reactive/scheduler.js";
+import {
+  drainQueue,
+  batchDepth,
+  queueSize,
+  registerBatchEndHook,
+} from "./reactive/scheduler.js";
 import { effect, handleEffectError, untracked } from "./effect.js";
 
 const BRAND = Symbol.for("super-tiny-signal");
+
+type WriteListener = () => void;
+type ChangeListener<T> = (value: T) => void;
+
+const pendingListenerSignals = new Set<Signal<unknown>>();
+let flushingListeners = false;
+// Global guards keep the common "plain signal, no listeners" write path free of
+// per-signal bookkeeping. Library-wide state, not per-instance.
+let writeListenerCount = 0;
+let changeListenerCount = 0;
+
+/**
+ * Register a callback that runs immediately after any committed write,
+ * including writes made inside a batch. Used by the store to invalidate its
+ * cached snapshot without allocating a reactive watcher per key.
+ * @internal
+ */
+export function addSignalWriteListener<T>(
+  sig: Signal<T>,
+  listener: WriteListener
+): () => void {
+  const listeners =
+    sig._writeListeners ?? (sig._writeListeners = new Set<WriteListener>());
+  if (!listeners.has(listener)) {
+    listeners.add(listener);
+    writeListenerCount++;
+  }
+  return () => {
+    if (listeners.delete(listener)) writeListenerCount--;
+    if (listeners.size === 0) sig._writeListeners = null;
+  };
+}
+
+function addChangeListener<T>(
+  sig: Signal<T>,
+  listener: (value: T) => void
+): () => void {
+  const listeners =
+    sig._changeListeners ??
+    (sig._changeListeners = new Set<ChangeListener<T>>());
+  if (!listeners.has(listener)) {
+    listeners.add(listener);
+    changeListenerCount++;
+  }
+  return () => {
+    if (listeners.delete(listener)) changeListenerCount--;
+    if (listeners.size === 0) sig._changeListeners = null;
+  };
+}
+
+/**
+ * Deliver queued signal listener callbacks once per batch. Listener errors are
+ * isolated the way effect errors are: logged, not allowed to tear down other
+ * listeners or the graph.
+ * @internal
+ */
+export function flushSignalListeners(): void {
+  if (flushingListeners || pendingListenerSignals.size === 0) return;
+
+  flushingListeners = true;
+  try {
+    let iterations = 0;
+    while (pendingListenerSignals.size > 0) {
+      if (++iterations > 100) {
+        pendingListenerSignals.clear();
+        throw new Error(
+          "Signal listener flush exceeded maximum iterations (100). " +
+            "This likely indicates an infinite loop where listeners keep scheduling themselves."
+        );
+      }
+      const signals = Array.from(pendingListenerSignals);
+      pendingListenerSignals.clear();
+
+      for (const sig of signals) {
+        const listeners = sig._changeListeners;
+        if (listeners === null || listeners.size === 0) continue;
+        const value = sig.peek();
+        // Snapshot so additions during notification wait for the next write,
+        // while deletions (unsubscribe) are honored immediately.
+        // Iterate the live set: deletions (unsubscribe during notification)
+        // are honored immediately, and the budget prevents a listener that
+        // keeps adding new listeners from running forever in one pass.
+        let budget = listeners.size;
+        // One untracked boundary for the whole group instead of one per
+        // listener; callback reads must never become dependencies.
+        untracked(() => {
+          for (const listener of listeners) {
+            if (budget-- <= 0) break;
+            try {
+              listener(value);
+            } catch (error) {
+              handleEffectError(error);
+            }
+          }
+        });
+      }
+    }
+  } finally {
+    flushingListeners = false;
+  }
+}
+
+registerBatchEndHook(flushSignalListeners);
 
 /**
  * A signal handle.
@@ -17,6 +125,10 @@ const BRAND = Symbol.for("super-tiny-signal");
 export class Signal<T> {
   /** @internal */
   _node: ReturnType<typeof createReactiveNode>;
+  /** @internal */
+  _writeListeners: Set<WriteListener> | null = null;
+  /** @internal */
+  _changeListeners: Set<ChangeListener<T>> | null = null;
   private _equals?: EqualsFn<T>;
 
   /** Brand used to identify this library's signals. */
@@ -47,8 +159,31 @@ export class Signal<T> {
       return;
     }
     try {
-      if (writeValue(this._node, newValue) && queueSize !== 0 && batchDepth === 0) {
+      if (!writeValue(this._node, newValue)) return;
+
+      if (writeListenerCount !== 0 || changeListenerCount !== 0) {
+        const writeListeners = this._writeListeners;
+        if (writeListeners !== null) {
+          // Direct iteration avoids a per-write array allocation. Store
+          // invalidation listeners never mutate this set during notification.
+          for (const listener of writeListeners) listener();
+        }
+
+        if (this._changeListeners !== null) {
+          pendingListenerSignals.add(this as unknown as Signal<unknown>);
+        }
+      }
+
+      if (batchDepth !== 0 || flushingListeners) return;
+      if (queueSize !== 0) {
         drainQueue();
+        return;
+      }
+      if (
+        changeListenerCount !== 0 &&
+        pendingListenerSignals.size !== 0
+      ) {
+        flushSignalListeners();
       }
     } catch (error) {
       // The host drains synchronously. Preserve the library's contract:
@@ -62,10 +197,16 @@ export class Signal<T> {
   }
 
   subscribe(listener: (value: T) => void): () => void {
-    return effect(() => {
-      const value = this.value;
-      untracked(() => listener(value));
-    });
+    const unsubscribe = addChangeListener(this, listener);
+    try {
+      // Match the historical effect-based contract: the listener runs once
+      // immediately, and its own reads do not become dependencies.
+      untracked(() => listener(this.peek()));
+    } catch (error) {
+      unsubscribe();
+      throw error;
+    }
+    return unsubscribe;
   }
 
   valueOf(): T {

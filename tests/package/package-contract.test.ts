@@ -28,7 +28,17 @@ describe("package contract", () => {
   });
 
   test("exports import, require, and declaration paths", () => {
-    for (const path of [".", "./react"]) {
+    const entries = [
+      ".",
+      "./core",
+      "./store",
+      "./persist",
+      "./dom",
+      "./hooks",
+      "./react",
+      "./devtools",
+    ];
+    for (const path of entries) {
       const entry = pkg.exports[path] as {
         import: { types: string; default: string };
         require: { types: string; default: string };

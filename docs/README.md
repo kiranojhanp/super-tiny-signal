@@ -9,7 +9,8 @@ If you are new to the project, read in this order:
 3. [Reactivity internals](reactivity.md)
 4. [Store and persistence](store-and-persistence.md)
 5. [React integration](react.md)
-6. [API and 0.1.2 migration](migration/0.1.2.md)
+6. [Devtools](devtools.md)
+7. [API and 0.1.2 migration](migration/0.1.2.md)
 
 ## Architecture at a glance
 
@@ -50,6 +51,7 @@ over the same signal runtime.
 | `src/dom` | `bindText`, `bindAttr`, `on`, and node cleanup |
 | `src/hooks` | framework-agnostic `useState`, `useMemo`, `useEffect` |
 | `src/react` | optional React adapter and SSR/Suspense helpers |
+| `src/devtools` | opt-in event bus, store middleware, signal/computed inspectors |
 | `src/utils` | `deepEqual` and `shallow` equality |
 
 ## Quick mental model
@@ -75,11 +77,54 @@ over the same signal runtime.
 
 The published package contains:
 
-- `dist/index.js` and `dist/index.cjs`
-- `dist/react/index.js` and `dist/react/index.cjs`
-- `.d.ts` and `.d.cts` declarations for both entry points
+- `dist/index.js` / `dist/index.cjs`
+- Subpath entries: `dist/core/index.*`, `dist/store/index.*`,
+  `dist/persist/index.*`, `dist/dom/index.*`, `dist/hooks/index.*`,
+  `dist/react/index.*`, and `dist/devtools/index.*`
+- Hashed shared chunks used by those entries
+- `.d.ts` and `.d.cts` declarations for every entry
 - `docs/`, `LICENSE`, `SECURITY.md`, and `CONTRIBUTING.md`
 
-The React entry point preserves the `"use client"` directive in its built
-output. CI runs the test suite, typecheck, build, `publint --strict`, dist import
-checks, and package-content checks.
+The build uses **tsdown**, which is Rolldown-based. It emits ESM (`.js`) and CJS
+(`.cjs`) with code splitting, minification, source maps, and per-condition
+declarations. The React entry preserves the `"use client"` directive in its
+built output.
+
+CI runs the test suite, typecheck, build, cross-entry runtime check, a consumer
+typecheck against the built declarations, the size budget, `publint --strict`,
+dist import checks, and package-content checks.
+
+### One runtime across entry points
+
+All entries share the same hashed runtime chunks. For example:
+
+```js
+// dist/react/index.js
+import { i as signal } from "../signal-DJmDEbxo.js";
+```
+
+```js
+// dist/index.js
+export { signal } from "./signal-DJmDEbxo.js";
+```
+
+That means a signal created through `super-tiny-signal` is the same class, with
+the same reactive graph, as one observed by hooks from
+`super-tiny-signal/react`, in both ESM and CJS. Before this was fixed each entry
+bundled a private engine copy, so `useSignalValue(rootSignal)` never updated.
+The regression is covered by `tests/package/cross-entry.test.tsx`, which runs
+after the build in CI.
+
+**Trade-off.** Code splitting emits a handful of shared chunks instead of one
+unbundled file per source module. This is the smallest measured layout: in the
+bundler bake-off, tsdown/Rolldown published JS was ~31% smaller by gzip than the
+previous unbundled tsup build, and consumer core bundles were ~9% smaller. The
+cost is hashed chunk filenames, which are not a public API — import only the
+documented entries, never `dist/*` chunk files. The public entry names and
+formats are stable.
+
+The size budget is committed in `size-baseline.json`. `bun run test:size` bundles
+a representative consumer for every entry with `Bun.build` and fails if minified
+or gzip bytes grow more than 5% over the baseline. `bun run size` prints the
+current table and `bun run size:update` refreshes the baseline after a justified
+change.

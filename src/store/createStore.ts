@@ -1,5 +1,5 @@
 import { effect, scheduleEffect } from "../core/effect.js";
-import { Signal, isSignal } from "../core/signal.js";
+import { Signal, addSignalWriteListener, isSignal } from "../core/signal.js";
 import { deepEqual } from "../utils/equality.js";
 import { HYDRATED_SIGNAL, PERSIST_API, SET_STATE_OVERRIDE } from "./internal.js";
 
@@ -10,6 +10,14 @@ import type {
   Store,
   StoreSubscribe,
 } from "../types/index.js";
+
+const EXCLUDED_KEYS = new Set([
+  "getState",
+  "getInitialState",
+  "setState",
+  "subscribe",
+]);
+
 export function createStore<T extends Record<string, unknown>>(
   initializer: (set: SetState<T>, get: () => T) => T,
   config: CreateStoreConfig<T> = {}
@@ -19,6 +27,17 @@ export function createStore<T extends Record<string, unknown>>(
   // Subscribers that get notified when state changes.
   const subscribers = new Set<(state: T, previousState: T) => void>();
   let previousState: T;
+
+  // The snapshot is cached until a write bumps the version. `getState()` is on
+  // hot paths (React snapshots, selectors, persisted saves), so allocating a
+  // fresh object per call was measurable overhead.
+  let stateVersion = 0;
+  let snapshotVersion = -1;
+  let snapshot: T | null = null;
+
+  const invalidateSnapshot = (): void => {
+    stateVersion++;
+  };
 
   /**
    * Returns a plain state object by unwrapping signals.
@@ -31,8 +50,10 @@ export function createStore<T extends Record<string, unknown>>(
         "Call them from inside actions instead."
       );
     }
-    const EXCLUDED_KEYS = new Set(['getState', 'getInitialState', 'setState', 'subscribe']);
-    return Object.fromEntries(
+    if (snapshot !== null && snapshotVersion === stateVersion) {
+      return snapshot;
+    }
+    snapshot = Object.fromEntries(
       Object.entries(store)
         .filter(([key]) => !EXCLUDED_KEYS.has(key))
         .map(([key, prop]) => [
@@ -40,6 +61,8 @@ export function createStore<T extends Record<string, unknown>>(
           isSignal(prop) ? prop.value : prop,
         ])
     ) as T;
+    snapshotVersion = stateVersion;
+    return snapshot;
   };
 
   // Batched notification handling.
@@ -77,10 +100,9 @@ export function createStore<T extends Record<string, unknown>>(
    * Only updates signal-wrapped properties. Functions and methods cannot be updated.
    */
   const set: SetState<T> = (partialUpdate) => {
-    const currentState = getState();
     const update =
       typeof partialUpdate === "function"
-        ? partialUpdate(currentState)
+        ? partialUpdate(getState())
         : partialUpdate;
 
     if (update == null || typeof update !== "object") return;
@@ -162,11 +184,17 @@ export function createStore<T extends Record<string, unknown>>(
     ])
   ) as Store<T>;
 
-  // Subscribe to all signal changes to trigger subscriber notifications
-  for (const [key, prop] of Object.entries(store)) {
-    if (isSignal(prop)) {
+  // Watch every state field for writes. Signal fields use a cheap immediate
+  // write listener (no graph node); computed fields still need an effect because
+  // their value changes are derived from other signals.
+  for (const [, prop] of Object.entries(store)) {
+    if (prop instanceof Signal) {
+      addSignalWriteListener(prop, () => {
+        invalidateSnapshot();
+        scheduleNotify();
+      });
+    } else if (isSignal(prop)) {
       let isFirst = true;
-      // Create an effect that watches this signal and schedules notifications
       effect(() => {
         prop.value; // Read the value to track dependency
         // Skip the initial run (effects run immediately)
@@ -174,6 +202,7 @@ export function createStore<T extends Record<string, unknown>>(
           isFirst = false;
           return;
         }
+        invalidateSnapshot();
         scheduleNotify();
       });
     }

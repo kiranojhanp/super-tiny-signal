@@ -5,6 +5,8 @@ Tiny, fast, framework-agnostic signals and stores for TypeScript.
 - Signals, computed/async-computed values, effects, batching, and actions.
 - Signal-backed stores with selectors, persistence, and hydration.
 - Optional React adapter with SSR, Suspense, and concurrent-safe hooks.
+- Optional `super-tiny-signal/devtools` entry with a typed event bus, signal and
+  computed inspectors, and Redux DevTools time travel.
 - No runtime dependencies; ESM + CommonJS with TypeScript declarations.
 
 [![npm version](https://img.shields.io/npm/v/super-tiny-signal.svg)](https://www.npmjs.com/package/super-tiny-signal)
@@ -55,6 +57,50 @@ write((previous) => previous + 1);
 console.log(read());
 ```
 
+## Entry points
+
+The root entry re-exports the framework-agnostic API. Subpaths keep optional
+features out of the graph:
+
+| Import | Contains |
+| --- | --- |
+| `super-tiny-signal` | Everything below except React and devtools |
+| `super-tiny-signal/core` | `signal`, `computed`, `asyncComputed`, `effect`, `batch`, `action`, `untracked`, equality helpers |
+| `super-tiny-signal/store` | `createStore` and store/persistence hook types |
+| `super-tiny-signal/persist` | `persist`, JSON and IndexedDB storage adapters |
+| `super-tiny-signal/dom` | `bindText`, `bindAttr`, `on` |
+| `super-tiny-signal/hooks` | Framework-agnostic `useState`, `useMemo`, `useEffect` |
+| `super-tiny-signal/react` | Optional React adapter |
+| `super-tiny-signal/devtools` | Optional devtools event bus, middleware, inspectors |
+
+`import "super-tiny-signal/core"` pulls no store, persistence, DOM, React, or
+devtools code. The size test fails if that changes.
+
+## Bundle size
+
+Measured with `bun run size` from the built package. Each row imports the
+entry’s primary API through a one-line consumer bundled with `Bun.build`,
+minified, with React external. Gzip is the compressed consumer bundle.
+
+| Import | Minified | Gzip |
+| --- | ---: | ---: |
+| `super-tiny-signal` | 11.30 kB | 4.04 kB |
+| `super-tiny-signal/core` | 11.30 kB | 4.05 kB |
+| `super-tiny-signal/store` | 14.24 kB | 5.30 kB |
+| `super-tiny-signal/persist` | 11.35 kB | 4.32 kB |
+| `super-tiny-signal/dom` | 5.27 kB | 2.26 kB |
+| `super-tiny-signal/hooks` | 8.96 kB | 3.35 kB |
+| `super-tiny-signal/react` | 10.56 kB | 3.96 kB |
+| `super-tiny-signal/devtools` | 11.35 kB | 4.21 kB |
+| Zustand vanilla (context) | 0.39 kB | 0.27 kB |
+| Preact Signals core (context) | 4.64 kB | 1.69 kB |
+
+The core is larger than Zustand’s minimal vanilla store and Preact Signals
+because it includes a versioned computed graph, synchronous effects, batching,
+and the listener path used by stores. Sizes are for representative imports, not
+the whole namespace. A committed baseline (`size-baseline.json`) fails CI if any
+entry grows more than 5%.
+
 ## Benchmark
 
 Direct API comparison with Tinybench on Bun 1.2.19, macOS arm64. p50 latency
@@ -83,6 +129,7 @@ applicable. See [benchmark methodology and full results](benchmarks/README.md).
 | [Getting started](docs/getting-started.md) | Installation, core API, stores, persistence, exports |
 | [Advanced examples](docs/advanced-examples.md) | Request state, durable settings, SSR, Suspense, DOM, selectors |
 | [React integration](docs/react.md) | Hooks, Provider, selectors, hydration, Suspense, SSR |
+| [Devtools](docs/devtools.md) | Event bus, store middleware, inspectors, Redux DevTools |
 | [Reactivity internals](docs/reactivity.md) | Dependency tracking, versions, batching, disposal |
 | [Store and persistence](docs/store-and-persistence.md) | Store lifecycle, subscriptions, adapters, hydration |
 | [API and 0.1.2 migration](docs/migration/0.1.2.md) | Object/tuple API, sync effects, persistence changes |
@@ -110,9 +157,13 @@ bun install
 bun test
 bun run test:types
 bun run build
+bun run test:cross-entry
+bun run test:types:package
+bun run test:size
 bun run test:build
 bun run test:dist
 bun run bench
+bun run size
 ```
 
 ## Credits & license

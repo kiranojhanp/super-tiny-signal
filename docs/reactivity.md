@@ -130,6 +130,42 @@ through a microtask queue, while core effects still flush synchronously. This
 coalesces multiple writes into one subscriber notification without delaying
 reactive graph correctness.
 
+### Snapshot cache and invalidation
+
+`getState()` caches the plain snapshot object and returns the same reference
+until a write invalidates it. A store-level version counter is compared with the
+snapshot's version; `getInitialState()` still returns the original snapshot.
+
+Invalidation is immediate, including inside a batch:
+
+- `setState()` writes signal fields, and each committed signal write notifies
+  the store's write listener.
+- Direct writes such as `store.count.value = 1` use the same path.
+- Computed fields, whose changes are derived rather than written directly, keep
+  a small watcher effect because there is no write event to hook.
+
+Signal fields no longer allocate one graph watcher per key. A 2,000-key store
+therefore has no 2,000-node dependency graph; it has one cheap write-listener
+registration per field. The write listener increments the store version and
+schedules the microtask notification.
+
+### `Signal.subscribe` fast path
+
+`Signal.subscribe()` uses a plain listener set instead of allocating a watcher
+node per listener:
+
+- The listener runs immediately with the current value.
+- Outside a batch, writes notify listeners synchronously after the reactive
+  graph drains.
+- Inside `batch()`, the signal is added to a pending set and listeners run once
+  at batch end with the final value, preserving the effect-based contract.
+- Listener reads are untracked, errors are isolated, and unsubscribing during
+  notification is honored.
+
+The scheduler exposes an internal post-batch hook for this. Store subscriptions
+were already a plain listener collection; they still coalesce through a
+microtask so persistence and selectors observe one committed state per batch.
+
 ## DOM bindings and cleanup
 
 `bindText`, `bindAttr`, and `on` register their disposer against the bound node.

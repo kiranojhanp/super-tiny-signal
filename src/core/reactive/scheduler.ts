@@ -3,9 +3,9 @@
  */
 const DEV_DIAGNOSTICS = false;
 
-import { NodeFlag, STACK_BASE_CAPACITY, STACK_TRIM_THRESHOLD } from "./graph";
-import type { Cleanup, NodeFlags, ReactiveNode, ComputeFn } from "./graph";
-import { validateWatcher, createReactiveNode, disposeNode, executeNode, setWakeHandler, untracked } from "./engine";
+import { NodeFlag, STACK_BASE_CAPACITY, STACK_TRIM_THRESHOLD } from "./graph.js";
+import type { Cleanup, NodeFlags, ReactiveNode, ComputeFn } from "./graph.js";
+import { validateWatcher, createReactiveNode, disposeNode, executeNode, setWakeHandler, untracked } from "./engine.js";
 
 let queue: (ReactiveNode | null)[] = new Array<ReactiveNode | null>(STACK_BASE_CAPACITY).fill(null);
 let mask = STACK_BASE_CAPACITY - 1;
@@ -17,6 +17,35 @@ let calm = 0;
 export let queueSize = 0;
 
 export let batchDepth = 0;
+
+const batchEndHooks: Array<() => void> = [];
+
+/**
+ * Register work that must run once the outermost batch (or synchronous drain)
+ * completes. Used by signal listeners; it does not participate in the graph.
+ * @internal
+ */
+export function registerBatchEndHook(hook: () => void): void {
+  batchEndHooks.push(hook);
+}
+
+function runBatchEndHooks(): void {
+  if (batchDepth !== 0) return;
+
+  for (let i = 0; i < batchEndHooks.length; i++) batchEndHooks[i]();
+}
+
+type BatchEventHook = (phase: "begin" | "end") => void;
+let batchEventHook: BatchEventHook | null = null;
+
+/**
+ * Optional devtools hook for outermost batch begin/end events. It stays null
+ * for normal consumers, so the batch path pays only a null check.
+ * @internal
+ */
+export function setBatchEventHook(hook: BatchEventHook | null): void {
+  batchEventHook = hook;
+}
 
 export function enqueueWatcher(w: ReactiveNode): void {
   const flags = w.flags;
@@ -174,6 +203,7 @@ function drainLoop(failed: boolean, first: unknown): void {
     } else spare = calm = 0;
   }
   batchDepth = 0;
+  runBatchEndHooks();
 
   if (failed) throw first;
 }
@@ -189,6 +219,8 @@ function shrinkQueue(taken: number): void {
 }
 
 export function batch<T>(fn: () => T): T {
+  const outermost = batchDepth === 0;
+  if (outermost && batchEventHook !== null) batchEventHook("begin");
   batchDepth++;
   let value: T;
 
@@ -201,10 +233,18 @@ export function batch<T>(fn: () => T): T {
       } catch {
         
       }
+      runBatchEndHooks();
+      if (outermost && batchEventHook !== null) batchEventHook("end");
     }
     throw error;
   }
-  if (--batchDepth === 0) flushQueue();
+  if (--batchDepth === 0) {
+    flushQueue();
+    // `flushQueue` returns early when only signal listeners (no graph
+    // watchers) are pending, so always run the hooks here too.
+    runBatchEndHooks();
+    if (outermost && batchEventHook !== null) batchEventHook("end");
+  }
 
   return value;
 }
