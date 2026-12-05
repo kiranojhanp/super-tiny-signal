@@ -161,6 +161,24 @@ function Counter() {
 | `useStoreHydration(store?)` | Boolean hydration status. |
 | `useHydrateStore(state, store?, options?)` | Seed a store once (SSR-friendly). |
 
+For a single field, subscribe to the field signal directly. This is the
+fine-grained path: only components reading that field re-render, even in a large
+store.
+
+```tsx
+import { useSignalValue } from "super-tiny-signal/react";
+
+function Count() {
+  const count = useSignalValue(store.count);
+  return <span>{count}</span>;
+}
+```
+
+Use `useStoreSelector` for derived slices that combine multiple fields. The
+fine-grained field path is the fastest option for large stores; the selector
+path still fans out through the store notification because a plain state
+selector cannot know which keys it read.
+
 Selecting an object without causing a render for every new object identity:
 
 ```tsx

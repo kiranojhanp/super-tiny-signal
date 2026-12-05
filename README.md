@@ -1,6 +1,6 @@
 ![super-tiny-signal](https://raw.githubusercontent.com/kiranojhanp/super-tiny-signal/main/assets/banner.png)
 
-Tiny, fast, framework-agnostic signals and stores for TypeScript.
+One reactive graph for signals, computed values, and stores — framework-agnostic TypeScript with optional React, persistence, and devtools.
 
 - Signals, computed values, effects, batching, and actions.
 - Async computed values with `AbortSignal` cancellation, `abort()`, and
@@ -98,14 +98,14 @@ minified, with React external. Gzip is the compressed consumer bundle.
 
 | Import | Minified | Gzip |
 | --- | ---: | ---: |
-| `super-tiny-signal` | 11.30 kB | 4.04 kB |
-| `super-tiny-signal/core` | 11.30 kB | 4.05 kB |
-| `super-tiny-signal/store` | 14.24 kB | 5.30 kB |
-| `super-tiny-signal/persist` | 11.35 kB | 4.32 kB |
-| `super-tiny-signal/dom` | 5.27 kB | 2.26 kB |
-| `super-tiny-signal/hooks` | 8.96 kB | 3.35 kB |
-| `super-tiny-signal/react` | 10.57 kB | 3.96 kB |
-| `super-tiny-signal/devtools` | 11.35 kB | 4.21 kB |
+| `super-tiny-signal` | 11.30 kB | 3.99 kB |
+| `super-tiny-signal/core` | 11.30 kB | 3.99 kB |
+| `super-tiny-signal/store` | 14.41 kB | 5.25 kB |
+| `super-tiny-signal/persist` | 11.35 kB | 4.23 kB |
+| `super-tiny-signal/dom` | 5.27 kB | 2.21 kB |
+| `super-tiny-signal/hooks` | 8.96 kB | 3.26 kB |
+| `super-tiny-signal/react` | 10.57 kB | 3.90 kB |
+| `super-tiny-signal/devtools` | 11.35 kB | 4.16 kB |
 | Zustand vanilla (context) | 0.39 kB | 0.27 kB |
 | Preact Signals core (context) | 4.64 kB | 1.69 kB |
 
@@ -115,7 +115,7 @@ and the listener path used by stores. Sizes are for representative imports, not
 the whole namespace. A committed baseline (`size-baseline.json`) fails CI if any
 entry grows more than 5%.
 
-The published tarball is about **68 kB packed / 211 kB unpacked**. Source maps
+The published tarball is about **69 kB packed / 216 kB unpacked**. Source maps
 are not shipped; `bun run build:debug` produces a local build with maps when you
 need to step through the library.
 
@@ -126,14 +126,27 @@ in milliseconds; lower is better.
 
 | Workload | super-tiny | Jotai | Zustand | Legend-State | Preact Signals |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Write + read ×1M | **1.10** | 649.91 | 57.50 | 366.23 | 6.12 |
-| Create/dispose 50k subscriptions | 4.29 | 8.68 | **3.71** | 45.53 | 5.64 |
-| Update + notify ×10k | **0.27** | 6.90 | 0.65 | 11.27 | 0.41 |
-| 1,000 subscribers ×100 updates | 2.14 | 2.94 | **1.24** | 54.92 | 3.42 |
-| Computed chain depth=100 ×2k | **4.66** | 224.38 | — | 442.64 | 6.91 |
-| Computed chain depth=1,000 ×200 | **5.61** | 248.93 | — | 597.20 | 8.92 |
-| Diamond width=100 ×1k | **3.59** | 149.88 | — | 274.13 | 3.72 |
-| Batch 1M writes | **6.61** | — | — | 255.72 | 10.73 |
+| Write + read ×1M | **1.10** | 653.59 | 56.77 | 371.76 | 5.96 |
+| Create/dispose 50k subscriptions | 4.50 | 9.30 | **3.48** | 45.99 | 6.45 |
+| Update + notify ×10k | **0.34** | 6.86 | 0.64 | 12.10 | 0.41 |
+| 1,000 subscribers ×100 updates | 2.13 | 2.82 | **1.23** | 53.79 | 3.36 |
+| 1,000 signal.subscribe ×100 updates | **0.68** | — | 1.23 | — | — |
+| Store setState partial ×100k | **6.48** | — | 7.37 | — | — |
+| Store getState ×1M | 5.19 | — | **0.96** | — | — |
+| Selector notification ×100k | 34.70 | — | **8.32** | — | — |
+| Store 1,000 subscribers ×100 updates | **1.44** | — | **1.44** | — | — |
+| Computed chain depth=100 ×2k | **4.65** | 223.36 | — | 443.37 | 6.96 |
+| Computed chain depth=1,000 ×200 | **5.79** | 221.74 | — | 520.38 | 8.47 |
+| Diamond width=100 ×1k | **3.34** | 149.63 | — | 246.27 | 3.71 |
+| Batch 1M writes | **6.78** | — | — | 259.63 | 10.73 |
+
+`store.getState` ×1M is about **5.2 ns/call** versus Zustand’s **1 ns/call**;
+the absolute difference is ~4 ns per call.
+
+React, 1,000 components ×100 round-robin updates (interleaved median):
+`useStoreSelector` **49.21 ms**, `useSignalValue(store.field)` **35.87 ms**,
+Zustand **47.35 ms**, Legend-State **34.61 ms**. The fine-grained field path ties
+Legend-State because it subscribes only to that field’s signal.
 
 Jotai and Zustand are store-level APIs, so computed-chain and batch rows are not
 applicable. See [benchmark methodology and full results](benchmarks/README.md).

@@ -16,19 +16,23 @@ measurement budget. Lower is better.
 
 | benchmark | super-tiny | Jotai | Zustand | Legend-State | Preact |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| write+read x1,000,000 | **1.10** | 654.90 | 55.01 | 367.63 | 5.83 |
-| create+dispose 50,000 subscriptions | 4.76 | 8.82 | **3.67** | 42.58 | 5.75 |
-| update+notify 1 subscriber x10,000 | **0.34** | 7.25 | 0.70 | 12.45 | 0.41 |
-| 1,000 subscribers x100 updates | 2.13 | 2.88 | **1.29** | 56.96 | 3.45 |
-| 1,000 signal.subscribe x100 updates | **0.69** | — | 1.27 | — | — |
-| store.setState partial x100,000 | **5.51** | — | 7.44 | — | — |
-| store.getState x1,000,000 | 4.70 | — | **0.97** | — | — |
-| selector notification x100,000 | 63.07 | — | **8.46** | — | — |
-| store 1,000 subscribers x100 updates | 1.53 | — | **1.44** | — | — |
-| computed chain depth=100 x2,000 | **4.61** | 214.39 | — | 450.49 | 6.95 |
-| computed chain depth=1,000 x200 | **5.49** | 220.73 | — | 530.16 | 8.29 |
-| diamond width=100 x1,000 | **3.34** | 153.77 | — | 264.58 | 3.84 |
-| batch 1,000,000 writes | **6.71** | — | — | 251.49 | 11.18 |
+| write+read x1,000,000 | **1.10** | 653.59 | 56.77 | 371.76 | 5.96 |
+| create+dispose 50,000 subscriptions | 4.50 | 9.30 | **3.48** | 45.99 | 6.45 |
+| update+notify 1 subscriber x10,000 | **0.34** | 6.86 | 0.64 | 12.10 | 0.41 |
+| 1,000 subscribers x100 updates | 2.13 | 2.82 | **1.23** | 53.79 | 3.36 |
+| 1,000 signal.subscribe x100 updates | **0.68** | — | 1.23 | — | — |
+| store.setState partial x100,000 | **6.48** | — | 7.37 | — | — |
+| store.getState x1,000,000 | 5.19 | — | **0.96** | — | — |
+| selector notification x100,000 | 34.70 | — | **8.32** | — | — |
+| store 1,000 subscribers x100 updates | **1.44** | — | **1.44** | — | — |
+| computed chain depth=100 x2,000 | **4.65** | 223.36 | — | 443.37 | 6.96 |
+| computed chain depth=1,000 x200 | **5.79** | 221.74 | — | 520.38 | 8.47 |
+| diamond width=100 x1,000 | **3.34** | 149.63 | — | 246.27 | 3.71 |
+| batch 1,000,000 writes | **6.78** | — | — | 259.63 | 10.73 |
+
+`store.getState` x1,000,000 is **5.19 ns/call** versus Zustand’s **0.96 ns/call**.
+The absolute difference is about **4 ns per call**; the row looks large because
+the loop runs one million times.
 
 ## Store hot path: before / after
 
@@ -38,46 +42,71 @@ Lower is better.
 
 | benchmark | before | after | change | Zustand (after) |
 | --- | ---: | ---: | ---: | ---: |
-| 1,000 signal.subscribe x100 updates | 3.07 | **0.69** | 4.4× faster | 1.27 |
-| store.setState partial x100,000 | 46.11 | **5.51** | 8.4× faster | 7.44 |
-| store.getState x1,000,000 | 397.89 | **4.70** | 85× faster | 0.97 |
-| selector notification x100,000 | 113.33 | **63.07** | 1.8× faster | 8.46 |
-| store 1,000 subscribers x100 updates | 1.61 | **1.53** | 5% faster | 1.44 |
-| 1,000 effect subscribers x100 updates | 2.11 | 2.13 | flat | 1.29 |
-| write+read x1,000,000 | 1.10 | 1.10 | flat | 55.01 |
-| batch 1,000,000 writes | 6.70 | 6.71 | flat | — |
+| 1,000 signal.subscribe x100 updates | 3.07 | **0.68** | 4.5× faster | 1.23 |
+| store.setState partial x100,000 | 46.11 | **6.48** | 7.1× faster | 7.37 |
+| store.getState x1,000,000 | 397.89 | **5.19** | 77× faster | 0.96 |
+| selector notification x100,000 | 113.33 | **34.70** | 3.3× faster | 8.32 |
+| store 1,000 subscribers x100 updates | 1.61 | **1.44** | 11% faster | 1.44 |
+| 1,000 effect subscribers x100 updates | 2.11 | 2.13 | flat | 1.23 |
+| write+read x1,000,000 | 1.10 | 1.10 | flat | 56.77 |
+| batch 1,000,000 writes | 6.70 | 6.78 | flat | — |
+
+The selector-notification improvement also includes incremental snapshot
+updates: a write records changed keys and the next `getState()` copies the
+previous snapshot and applies those keys instead of unwrapping every signal.
 
 ### React selector fanout
 
-`benchmarks/react.bench.tsx`, 1,000 components × 100 round-robin updates,
-median of 5 runs:
+`benchmarks/react.bench.tsx`, 1,000 components × 100 round-robin updates. The
+harness interleaves variants and reports the median of 5 runs, so JIT warmup
+does not favor whichever runs first.
 
-| implementation | before | after |
-| --- | ---: | ---: |
-| `useStoreSelector` (super-tiny) | 294.12 | **72.80** |
-| Zustand `useStore` | 48.53 | 46.72 |
+| implementation | time |
+| --- | ---: |
+| super-tiny `useStoreSelector` | **49.21** |
+| super-tiny `useSignalValue(store.field)` | **35.87** |
+| Zustand `useStore` | 47.35 |
+| Legend-State `useSelector` | **34.61** |
+| super-tiny simple `useSyncExternalStore` (diagnostic) | 47.44 |
+| super-tiny hook on Zustand store (diagnostic) | 53.36 |
+| Zustand hook on super-tiny store (diagnostic) | 45.94 |
+
+The diagnostics separate hook cost from store cost: our hook on a Zustand store
+and a Zustand hook on our store are both close to the native results. The
+fine-grained `useSignalValue(store.field)` path matches Legend-State because it
+subscribes only to that field’s signal; `useStoreSelector` still fans out through
+the store because a plain state selector cannot know which keys it read.
+
+Before the selector and snapshot changes, the non-interleaved table measured
+`useStoreSelector` at 72.80 ms versus Zustand at 46.72 ms. With the current
+interleaved harness, the pre-change selector path measured 58.25 ms. The current
+49.21 ms is roughly 1.04–1.15× Zustand across runs, down from ~1.5×.
 
 The React benchmark is a separate harness because it needs a DOM and React
 reconciler, while the native table calls library APIs directly.
 
 ### Where the remaining gaps are
 
-- `signal.subscribe` improved from 3.07 to 0.69 ms and now beats Zustand’s
-  simple listener set (1.27 ms) despite untracked isolation and per-listener
-  error containment.
-- `store.setState` improved from 46.11 to 5.51 ms and now beats Zustand’s
-  7.44 ms while still doing atomic key validation, signal equality checks,
-  snapshot invalidation, and middleware-aware setters.
-- `getState()` improved 85× because it now returns a cached snapshot. The
-  remaining difference is a function call plus version check versus Zustand
-  returning its stored object directly.
-- Selector notifications improved 1.8×. Each sample forces a synchronous
+- `signal.subscribe` improved from 3.07 to 0.68 ms and beats Zustand’s simple
+  listener set (1.23 ms) despite untracked isolation and per-listener error
+  containment.
+- `store.setState` improved from 46.11 to 6.48 ms and beats Zustand’s 7.37 ms
+  while still doing atomic key validation, signal equality checks, snapshot
+  invalidation, and middleware-aware setters.
+- `getState()` improved 77× because it now returns an incrementally updated
+  cached snapshot. The remaining difference is a function call plus version
+  check, about 4 ns per call in absolute terms.
+- Selector notifications improved 3.3×. Each sample forces a synchronous
   listener flush to measure 100,000 distinct notifications; normal use coalesces
   writes through the microtask queue, and Zustand still has the cheaper
   synchronous subscriber loop.
-- Store fanout is 1.53 vs Zustand’s 1.44 ms. The store carries
+- Store fanout is now at parity with Zustand (1.44 ms), despite carrying
   `(state, previousState)` snapshots, selector equality support, and error
-  isolation, so it is within ~6% rather than ahead on that row.
+  isolation.
+- Plain `useStoreSelector` is now near Zustand. Legend-State is faster for plain
+  selectors because it tracks per-observable dependencies; the equivalent
+  fine-grained super-tiny path is `useSignalValue(store.field)`, which matches
+  Legend-State in this workload.
 
 All times are milliseconds. `—` means the library does not provide that
 capability natively:
@@ -105,19 +134,22 @@ measure this project's adapter code rather than the library.
 | computed chain | A source feeds 100 or 1,000 computed nodes; the final value is observed. |
 | diamond | One source feeds 100 branches recombined into one computed value. |
 | batch | 1,000,000 writes inside the library's native batch primitive. |
-| React selector fanout | 1,000 `useStoreSelector` components with 100 round-robin updates. |
+| React selector fanout | 1,000 `useStoreSelector` components with 100 round-robin updates; also compares a fine-grained `useSignalValue(store.field)` path. |
 
 ## Interpretation
 
 - `super-tiny-signal` is fastest in signal I/O, single-subscriber notification,
   computed graphs, and 1M-write batching.
-- Zustand wins subscription creation/disposal, `getState`, selector dispatch,
-  and store fanout because its store is a plain listener set plus object
+- Zustand wins subscription creation/disposal, `getState`, and synchronous
+  selector dispatch because its store is a plain listener set plus object
   replacement, with no per-key signal validation or middleware handshake.
-- The new `Signal.subscribe` listener path beats Zustand’s fanout (0.69 vs
-  1.27 ms) and is 4.4× faster than the previous watcher-node implementation.
+- The new `Signal.subscribe` listener path beats Zustand’s fanout (0.68 vs
+  1.23 ms) and is 4.5× faster than the previous watcher-node implementation.
   `store.setState` also now beats Zustand while keeping validation and
   middleware guarantees.
+- Store fanout is at parity with Zustand, and the React fine-grained
+  `useSignalValue(store.field)` path matches Legend-State’s `useSelector` on the
+  1,000-component workload.
 - Against Preact Signals specifically, super-tiny-signal is faster on the shared
   signal workloads on this run.
 - Jotai and Zustand are store-level libraries. Their write/read rows include

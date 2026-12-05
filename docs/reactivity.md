@@ -189,18 +189,26 @@ reactive graph correctness.
 until a write invalidates it. A store-level version counter is compared with the
 snapshot's version; `getInitialState()` still returns the original snapshot.
 
+Updates are applied incrementally. Each committed write records its key and new
+value in a pending map and bumps the version; the next `getState()` copies the
+previous snapshot and applies only those keys instead of unwrapping every signal
+in the store. This matters for large stores: a 1,000-key store updates its
+snapshot by copying the object and assigning the changed keys, not by walking
+every signal.
+
 Invalidation is immediate, including inside a batch:
 
 - `setState()` writes signal fields, and each committed signal write notifies
-  the store's write listener.
+  the store's write listener with its key and value.
 - Direct writes such as `store.count.value = 1` use the same path.
 - Computed fields, whose changes are derived rather than written directly, keep
   a small watcher effect because there is no write event to hook.
 
 Signal fields no longer allocate one graph watcher per key. A 2,000-key store
 therefore has no 2,000-node dependency graph; it has one cheap write-listener
-registration per field. The write listener increments the store version and
-schedules the microtask notification.
+registration per field. The write listener records the changed key and schedules
+the microtask notification. Store subscribers still coalesce through that
+microtask, so a batch produces one notification with one consistent snapshot.
 
 ### `Signal.subscribe` fast path
 

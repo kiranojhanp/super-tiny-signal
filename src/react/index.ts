@@ -400,47 +400,52 @@ export function useStoreSelector<T, S>(
     selector: (state: T) => S;
   } | null>(null);
 
-  const state = resolved.getState();
-  if (
-    cache.current === null ||
-    cache.current.store !== resolved ||
-    cache.current.state !== state ||
-    cache.current.selector !== selector
-  ) {
+  // The selector runs only when the store snapshot or selector actually
+  // changes. Equality keeps the previous selected reference, so React bails out
+  // of re-rendering on unrelated updates. Subscribers just wake the component;
+  // useSyncExternalStore re-checks this snapshot after the notification.
+  const readSelected = useCallback((): S => {
+    const state = resolved.getState();
+    const current = cache.current;
+    const selectorFn = selectorRef.current;
+
+    if (
+      current !== null &&
+      current.store === resolved &&
+      current.state === state &&
+      current.selector === selectorFn
+    ) {
+      return current.selected;
+    }
+
+    const next = selectorFn(state);
+    const selected =
+      current !== null &&
+      current.store === resolved &&
+      equalsRef.current(current.selected, next)
+        ? current.selected
+        : next;
+
     cache.current = {
       store: resolved,
       state,
-      selected: selector(state),
-      selector,
+      selected,
+      selector: selectorFn,
     };
-  }
+    return selected;
+  }, [resolved]);
 
-  const getSnapshot = useCallback(() => cache.current!.selected, [resolved]);
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      // Recompute the selected slice in case the store changed while this
-      // component was unmounted.
-      const initial = resolved.getState();
-      const initialSelected = selectorRef.current(initial);
-      if (!equalsRef.current(cache.current!.selected, initialSelected)) {
-        cache.current!.selected = initialSelected;
-      }
-      cache.current!.state = initial;
+  const getSnapshot = useCallback((): S => {
+    // Default equality: let React's own Object.is comparison do the work,
+    // exactly like Zustand. The cached/equality path is only needed when the
+    // caller supplied a custom comparator.
+    if (equalsRef.current === Object.is) {
+      return selectorRef.current(resolved.getState());
+    }
+    return readSelected();
+  }, [resolved, readSelected]);
 
-      return resolved.subscribe((nextState) => {
-        const current = cache.current!;
-        const next = selectorRef.current(nextState);
-        current.state = nextState;
-        if (!equalsRef.current(current.selected, next)) {
-          current.selected = next;
-          onStoreChange();
-        }
-      });
-    },
-    [resolved]
-  );
-
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useSyncExternalStore(resolved.subscribe, getSnapshot, getSnapshot);
 }
 
 /** Stable imperative callback with `get`/`set` access to a store. */

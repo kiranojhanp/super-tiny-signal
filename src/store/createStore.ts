@@ -34,9 +34,11 @@ export function createStore<T extends Record<string, unknown>>(
   let stateVersion = 0;
   let snapshotVersion = -1;
   let snapshot: T | null = null;
+  const pendingChanges = new Map<string, unknown>();
 
-  const invalidateSnapshot = (): void => {
+  const markChanged = (key: string, value: unknown): void => {
     stateVersion++;
+    pendingChanges.set(key, value);
   };
 
   /**
@@ -50,23 +52,40 @@ export function createStore<T extends Record<string, unknown>>(
         "Call them from inside actions instead."
       );
     }
-    if (snapshot !== null && snapshotVersion === stateVersion) {
+
+    if (snapshot === null) {
+      snapshot = Object.fromEntries(
+        Object.entries(store)
+          .filter(([key]) => !EXCLUDED_KEYS.has(key))
+          .map(([key, prop]) => [
+            key,
+            isSignal(prop) ? prop.value : prop,
+          ])
+      ) as T;
+      snapshotVersion = stateVersion;
+      pendingChanges.clear();
       return snapshot;
     }
-    snapshot = Object.fromEntries(
-      Object.entries(store)
-        .filter(([key]) => !EXCLUDED_KEYS.has(key))
-        .map(([key, prop]) => [
-          key,
-          isSignal(prop) ? prop.value : prop,
-        ])
-    ) as T;
-    snapshotVersion = stateVersion;
+
+    if (snapshotVersion !== stateVersion) {
+      // Incremental update: copy the previous snapshot and apply only the keys
+      // that changed since the last read. This avoids unwrapping every signal
+      // on large stores for every notification.
+      const next = { ...snapshot } as Record<string, unknown>;
+      for (const [key, value] of pendingChanges) next[key] = value;
+      pendingChanges.clear();
+      snapshot = next as T;
+      snapshotVersion = stateVersion;
+    }
+
     return snapshot;
   };
 
-  // Batched notification handling.
+  // Coalesce writes into one microtask notification. The snapshot is updated
+  // incrementally when the notification (or an explicit getState call) reads it.
   let pendingNotification = false;
+  let notifying = false;
+
   function notifySubscribers() {
     const currentState = getState();
     subscribers.forEach((listener) => {
@@ -83,14 +102,21 @@ export function createStore<T extends Record<string, unknown>>(
     previousState = currentState;
   }
 
-  function scheduleNotify() {
-    if (!pendingNotification) {
-      pendingNotification = true;
-      scheduleEffect(() => {
-        pendingNotification = false;
-        notifySubscribers();
-      });
+  function flushNotification() {
+    if (notifying || !pendingNotification) return;
+    pendingNotification = false;
+    notifying = true;
+    try {
+      notifySubscribers();
+    } finally {
+      notifying = false;
     }
+  }
+
+  function scheduleNotify() {
+    if (pendingNotification) return;
+    pendingNotification = true;
+    scheduleEffect(flushNotification);
   }
 
   /**
@@ -187,22 +213,22 @@ export function createStore<T extends Record<string, unknown>>(
   // Watch every state field for writes. Signal fields use a cheap immediate
   // write listener (no graph node); computed fields still need an effect because
   // their value changes are derived from other signals.
-  for (const [, prop] of Object.entries(store)) {
+  for (const [key, prop] of Object.entries(store)) {
     if (prop instanceof Signal) {
       addSignalWriteListener(prop, () => {
-        invalidateSnapshot();
+        markChanged(key, prop.peek());
         scheduleNotify();
       });
     } else if (isSignal(prop)) {
       let isFirst = true;
       effect(() => {
-        prop.value; // Read the value to track dependency
+        const value = prop.value; // Read the value to track dependency
         // Skip the initial run (effects run immediately)
         if (isFirst) {
           isFirst = false;
           return;
         }
-        invalidateSnapshot();
+        markChanged(key, value);
         scheduleNotify();
       });
     }

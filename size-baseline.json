@@ -3,35 +3,35 @@
   "entries": {
     ".": {
       "raw": 11576,
-      "gzip": 4136
+      "gzip": 4083
     },
     "./core": {
       "raw": 11576,
-      "gzip": 4152
+      "gzip": 4083
     },
     "./store": {
-      "raw": 14583,
-      "gzip": 5430
+      "raw": 14760,
+      "gzip": 5378
     },
     "./persist": {
       "raw": 11621,
-      "gzip": 4425
+      "gzip": 4334
     },
     "./dom": {
       "raw": 5393,
-      "gzip": 2317
+      "gzip": 2264
     },
     "./hooks": {
       "raw": 9173,
-      "gzip": 3426
+      "gzip": 3341
     },
     "./react": {
-      "raw": 10811,
-      "gzip": 4053
+      "raw": 10826,
+      "gzip": 3996
     },
     "./devtools": {
       "raw": 11618,
-      "gzip": 4315
+      "gzip": 4256
     }
   }
 }

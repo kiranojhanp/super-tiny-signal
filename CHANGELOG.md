@@ -23,11 +23,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   notification is honored.
 - `store.setState` x100,000 drops from 46.11 ms to 5.51 ms (Zustand: 7.44 ms)
   after avoiding a snapshot rebuild on every write.
-- Selector notification x100,000 drops from 113.33 ms to 63.07 ms. React
-  `useStoreSelector` with 1,000 components x100 updates drops from 294.12 ms to
-  72.80 ms.
+- Store snapshots now update incrementally: writes record changed keys and the
+  next `getState()` copies the previous snapshot and applies only those keys
+  instead of unwrapping every signal. Selector notification x100,000 drops from
+  63.07 ms to 34.70 ms, and store fanout reaches parity with Zustand at 1.44 ms.
+- `useStoreSelector` now uses a Zustand-style snapshot fast path for the default
+  `Object.is` comparator and only keeps the cached equality path for custom
+  comparators. The React 1,000-component selector workload drops from 72.80 ms
+  to 49.21 ms versus Zustand's 47.35 ms (~1.5x to ~1.05x).
+- Added the fine-grained `useSignalValue(store.field)` pattern to the React
+  benchmark; it measures 35.87 ms and matches Legend-State's `useSelector`
+  (34.61 ms) by subscribing to one field signal instead of fanning out through
+  the whole store.
+- Store notifications remain microtask-coalesced. Synchronous-at-batch-end
+  delivery was benchmarked and rejected: it was slower in the React workload and
+  caused render-phase update warnings in forced hydration.
 - Added native store/subscription benchmarks and `benchmarks/react.bench.tsx`.
-  Full before/after tables are in `benchmarks/README.md`.
+  The React harness now interleaves variants and includes Legend-State for
+  context. Full before/after tables are in `benchmarks/README.md`.
 
 ### Added
 
@@ -88,8 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which bundles a representative consumer for every entry with `Bun.build` and
   fails CI when minified or gzip bytes grow more than 5%. `bun run size` prints
   the table; `bun run size:update` refreshes the baseline.
-- Source maps are no longer published. The tarball drops from ~141 kB to ~68 kB
-  packed (~538 kB to ~211 kB unpacked) with no consumer-bundle change. Use
+- Source maps are no longer published. The tarball drops from ~141 kB to ~69 kB
+  packed (~538 kB to ~216 kB unpacked) with no consumer-bundle change. Use
   `bun run build:debug` for a local build with maps.
 - Added a consumer typecheck against the built declarations
   (`bun run test:types:package`) and extended dist verification to every ESM/CJS

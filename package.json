@@ -2,7 +2,7 @@
   "module": "./dist/index.js",
   "name": "super-tiny-signal",
   "version": "0.1.2",
-  "description": "Tiny, fast, framework-agnostic signals and stores for TypeScript with optional React bindings and persistence.",
+  "description": "One reactive graph for signals, computed values, and stores, with optional React bindings, persistence, and devtools.",
   "homepage": "https://github.com/kiranojhanp/super-tiny-signal#readme",
   "bugs": "https://github.com/kiranojhanp/super-tiny-signal/issues",
   "repository": {
