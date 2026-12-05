@@ -1,4 +1,4 @@
-# Benchmarks: where super-tiny-signal wins, and where it doesn't
+# Benchmarks: where signalry wins, and where it doesn't
 
 Every library runs on the same machine, against the same workloads, through its
 own public API. No adapters, no shims, and no missing features filled in by
@@ -20,7 +20,7 @@ real app, and tells you when another library is the better choice.
 - **Zustand** wins 3 of 4 store tasks and the subscription lifecycle. It also
   reads stored state faster.
 - **Preact Signals** wins the single-listener race and edges effect setup by
-  0.03 ms. super-tiny-signal wins when one write reaches many listeners.
+  0.03 ms. signalry wins when one write reaches many listeners.
 - **React:** broad store selectors are a tie with Zustand. Single-field
   subscriptions are about 45% cheaper than broad selectors.
 - **Jotai and Legend-State** are roughly 40–90× slower on the deliberately
@@ -38,7 +38,7 @@ library is than the winner, on a log scale capped at 100×.*
 Here is the loop behind the “write + read ×1,000,000” row:
 
 ```ts
-import { signal } from "super-tiny-signal";
+import { signal } from "signalry";
 
 const value = signal(0);
 let sum = 0;
@@ -84,7 +84,7 @@ callbacks. These callbacks do not track what they read.
 
 | Library | API exercised | Time (ms) | Per write + read (ns) |
 | --- | --- | ---: | ---: |
-| super-tiny-signal | `signal.value` | **1.11** | 1.11 ns |
+| signalry | `signal.value` | **1.11** | 1.11 ns |
 | Preact Signals | `signal.value` | 5.89 | 5.89 ns |
 | Zustand | `setState()` + `getState().value` | 54.21 | 54.21 ns |
 | Jotai | `store.set()` / `store.get()` | 612.07 | 612.07 ns |
@@ -102,7 +102,7 @@ through an observable proxy. Read the row as the cost of each API shape.
 For plain listeners — callbacks that do not track what they read — the picture
 changes:
 
-| Task | super-tiny | Preact Signals | Zustand | Jotai | Legend-State |
+| Task | signalry | Preact Signals | Zustand | Jotai | Legend-State |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | subscribe + dispose ×50,000 | 6.74 | 8.01 | **3.43** | 8.76 | 11.20 |
 | one listener ×10,000 writes (10k flushes) | 1.09 | **0.53** | 0.66 | 7.52 | 5.74 |
@@ -118,10 +118,10 @@ Compare libraries within a row, not the two rows against each other.
 Zustand is fastest at adding and removing listeners: each listener is a set
 insert and a set delete. Preact Signals is fastest for a single listener, even
 though its `subscribe()` is implemented with a signal effect internally.
-super-tiny-signal wins when one write has to reach many listeners: one flush
+signalry wins when one write has to reach many listeners: one flush
 walks the whole list.
 
-The trade-off shows in the one-listener row. super-tiny-signal runs the
+The trade-off shows in the one-listener row. signalry runs the
 callback immediately on subscribe and wraps delivery in error handling. That
 costs it the single-listener race but makes one-to-many delivery cheap.
 Within the 1,000-listener row, it spends about **6.7 ns per notification**,
@@ -134,48 +134,48 @@ signals it reads, and runs again when one changes. Zustand and Jotai do not
 expose this primitive, so their cells stay blank rather than filled with a
 hand-built substitute.
 
-| Task | super-tiny | Preact Signals | Legend-State |
+| Task | signalry | Preact Signals | Legend-State |
 | --- | ---: | ---: | ---: |
 | create + dispose ×10,000 effects | 0.83 | **0.80** | 7.77 |
 | 1,000 effects ×100 writes | **2.54** | 2.62 | 49.17 |
 
-super-tiny-signal and Preact Signals are close. Preact’s setup is marginally
-faster here (0.80 vs 0.83 ms), while super-tiny-signal’s many-effect delivery
+signalry and Preact Signals are close. Preact’s setup is marginally
+faster here (0.80 vs 0.83 ms), while signalry’s many-effect delivery
 is marginally faster (2.54 vs 2.62 ms). Both differences are inside the noise
 band. Legend-State’s observable effects carry more bookkeeping per node.
 
 ## Stores
 
-Only super-tiny-signal and Zustand have a comparable store API: a state object,
+Only signalry and Zustand have a comparable store API: a state object,
 partial updates, whole-state reads, selectors, and plain listeners. Jotai is
 atom-based and Legend-State is observable-based, so neither gets a like-for-like
 row. These numbers show what the store adds on top of the signal layer.
 
-| Task | super-tiny | Zustand |
+| Task | signalry | Zustand |
 | --- | ---: | ---: |
 | setState partial ×100,000 | **5.56** | 7.22 |
 | getState ×1,000,000 | 3.84 | **0.32** |
 | selector notification ×100,000 | 41.14 | **8.46** |
 | store 1,000 listeners ×100 writes | 1.10 | **1.08** |
 
-super-tiny-signal writes partial state faster because it updates signal values
+signalry writes partial state faster because it updates signal values
 and schedules one notification. Zustand creates a new state object for every
 write. The gap is about 23%.
 
 Zustand reads state faster because `getState()` simply returns the current
-object. super-tiny-signal checks a version and returns a cached snapshot. That
+object. signalry checks a version and returns a cached snapshot. That
 is **3.84 ns** per read versus **0.32 ns**; the row only looks large because it
 runs a million times.
 
-The selector row needs a warning. super-tiny-signal normally delivers store
+The selector row needs a warning. signalry normally delivers store
 subscribers from the microtask queue, so back-to-back writes collapse into one
 notification. This row forces one delivery per write by draining the queue
-after each write, and that drain is included in super-tiny-signal’s time. It is
+after each write, and that drain is included in signalry’s time. It is
 the least representative row on this page, but it is the only way to compare
 one notification per write against Zustand’s synchronous loop.
 
 Plain store delivery to many listeners is a tie: 1.10 ms versus 1.08 ms.
-super-tiny-signal still carries `(state, previousState)` snapshots and isolates
+signalry still carries `(state, previousState)` snapshots and isolates
 subscriber errors.
 
 ## Computed values
@@ -186,7 +186,7 @@ diamond. Zustand has no built-in computed value or batch primitive, and Jotai
 has no batch primitive in the tested version. Those cells stay blank instead of
 getting custom code.
 
-| Task | super-tiny | Preact Signals | Jotai | Legend-State |
+| Task | signalry | Preact Signals | Jotai | Legend-State |
 | --- | ---: | ---: | ---: | ---: |
 | chain depth=100 ×2,000 | **4.80** | 7.37 | 239.12 | 441.19 |
 | chain depth=1,000 ×200 | **6.11** | 8.87 | 231.81 | 536.24 |
@@ -198,16 +198,16 @@ feeds 100 branches that recombine into one value. Both are deliberately large:
 they isolate the cost of invalidating and recomputing one node, not the speed
 of a typical app.
 
-super-tiny-signal and Preact Signals finish these graphs in single-digit
-milliseconds. super-tiny-signal is about 1.2–1.5× faster on the chains and
+signalry and Preact Signals finish these graphs in single-digit
+milliseconds. signalry is about 1.2–1.5× faster on the chains and
 diamond. Jotai and Legend-State take hundreds of milliseconds because each node
-in the graph adds bookkeeping. super-tiny-signal wins batching by about 18% in
+in the graph adds bookkeeping. signalry wins batching by about 18% in
 this run.
 
-![Scatter plot of super-tiny-signal versus Preact Signals timings](charts/signal-vs-preact.png)
+![Scatter plot of signalry versus Preact Signals timings](charts/signal-vs-preact.png)
 
 *Each point is one shared signal task. Points below the dashed line are faster
-in super-tiny-signal; points above are faster in Preact Signals.*
+in signalry; points above are faster in Preact Signals.*
 
 ## React
 
@@ -218,10 +218,10 @@ so none wins by skipping work.
 
 | Library | Path | Update phase (ms) | Run range (ms) | Renders |
 | --- | --- | ---: | ---: | ---: |
-| super-tiny-signal | broad store selector | 47.20 | 40.22–64.13 | 100 |
+| signalry | broad store selector | 47.20 | 40.22–64.13 | 100 |
 | Zustand | broad store selector | **43.27** | 39.60–57.08 | 100 |
 | Jotai | single-field subscription | **23.84** | 21.14–28.11 | 100 |
-| super-tiny-signal | single-field subscription | 25.97 | 23.01–53.77 | 100 |
+| signalry | single-field subscription | 25.97 | 23.01–53.77 | 100 |
 | Legend-State | single-field subscription | 26.84 | 21.39–39.09 | 100 |
 
 | React variant | Real-world example |
@@ -235,13 +235,13 @@ change, then re-render only the component whose selected value changed. The
 single-field paths subscribe each component to one field, so an unrelated write
 does not wake the other 999.
 
-The broad result is a tie: super-tiny-signal and Zustand fall inside each
+The broad result is a tie: signalry and Zustand fall inside each
 other’s run ranges. The single-field result is a narrow band: Jotai is lowest
-in this run, super-tiny-signal and Legend-State are within about 1 ms of each
+in this run, signalry and Legend-State are within about 1 ms of each
 other, and all three ranges overlap. Do not read a single-digit percentage
 difference as a stable ranking.
 
-super-tiny-signal updates a field through the store’s `setState`, so the write
+signalry updates a field through the store’s `setState`, so the write
 is validated and the store snapshot is invalidated. Jotai and Legend-State
 write their atom or observable directly. A direct-write control lands at
 27.72 ms versus 25.97 ms for the store path; the difference is inside the run
@@ -251,10 +251,10 @@ ranges.
 
 | Control | Update phase (ms) | Renders |
 | --- | ---: | ---: |
-| super-tiny `useSyncExternalStore` on its own store | 43.08 | 100 |
-| super-tiny `useStoreSelector` on a Zustand store | 44.47 | 100 |
-| Zustand `useStore` on a super-tiny store | 43.40 | 100 |
-| super-tiny field signal, direct write | 27.72 | 100 |
+| signalry `useSyncExternalStore` on its own store | 43.08 | 100 |
+| signalry `useStoreSelector` on a Zustand store | 44.47 | 100 |
+| Zustand `useStore` on a signalry store | 43.40 | 100 |
+| signalry field signal, direct write | 27.72 | 100 |
 
 The first three controls land in a 41–45 ms band. Neither library’s hook is
 dominating the result, and swapping the store does not collapse the
@@ -283,7 +283,7 @@ Treat these numbers as relative costs, not frame budgets.
   graphs are not its target workload.
 - **Choose Legend-State** if you want an observable-style deep state model and
   sync tooling. The large computed graphs are not its target workload.
-- **Choose super-tiny-signal** if you want signals, a store, and React bindings
+- **Choose signalry** if you want signals, a store, and React bindings
   in one small package, and you care about many-listener fanout and large
   computed graphs more than the last 0.03 ms of effect setup.
 
@@ -312,13 +312,13 @@ Benchmarks are easy to rig, so these rules keep the comparison honest.
 7. **Rotate the order.** Five rounds run in rotated library order, so no
    library always runs first. Each cell is the median of the five middle
    samples.
-8. **Pay for batching.** super-tiny-signal’s store delivers subscribers on the
+8. **Pay for batching.** signalry’s store delivers subscribers on the
    microtask queue. Rows that need one notification per write drain that queue
    explicitly, and the drain is included in its time.
 9. **Use production builds for native tests.** `NODE_ENV=production` disables
    development-only checks in third-party packages, including Jotai’s hot-path
    checks. React stays in development mode because the harness uses `act()`.
-10. **Say where the code comes from.** super-tiny-signal is imported from
+10. **Say where the code comes from.** signalry is imported from
     `src/` so the benchmark measures this repository. Competitors come from
     their published packages. The hot paths here have no development-only
     branches.
@@ -344,7 +344,7 @@ Library versions:
 
 | Package | Version |
 | --- | --- |
-| super-tiny-signal | repository source |
+| signalry | repository source |
 | @preact/signals-core | 1.14.5 |
 | jotai | 3.1.0 |
 | zustand | 5.1.0 |
@@ -412,7 +412,7 @@ librsvg` on macOS).
 The fastest way to evaluate a state library is still your own screen.
 
 ```bash
-npm install super-tiny-signal
+npm install signalry
 ```
 
 Build one screen with a signal, a computed value, and a store field. If the

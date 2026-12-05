@@ -1,12 +1,12 @@
 <div align="center">
 
-# super-tiny-signal
+# signalry
 
 **Reactive state for TypeScript, without the boilerplate.**
 
-[![npm version](https://img.shields.io/npm/v/super-tiny-signal.svg?style=flat)](https://www.npmjs.com/package/super-tiny-signal)
-[![CI](https://github.com/kiranojhanp/super-tiny-signal/actions/workflows/ci.yml/badge.svg)](https://github.com/kiranojhanp/super-tiny-signal/actions/workflows/ci.yml)
-[![types included](https://img.shields.io/badge/types-included-3178c6?style=flat)](https://www.npmjs.com/package/super-tiny-signal)
+[![npm version](https://img.shields.io/npm/v/signalry.svg?style=flat)](https://www.npmjs.com/package/signalry)
+[![CI](https://github.com/kiranojhanp/signalry/actions/workflows/ci.yml/badge.svg)](https://github.com/kiranojhanp/signalry/actions/workflows/ci.yml)
+[![types included](https://img.shields.io/badge/types-included-3178c6?style=flat)](https://www.npmjs.com/package/signalry)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
 
 [Install](#install) · [Quick start](#quick-start) · [React](#react) · [Stores](#stores) · [Compare](#how-it-compares) · [Documentation](docs/README.md) · [Benchmarks](benchmarks/README.md)
@@ -35,7 +35,7 @@ count.value = 1;                        // logs 1
 ## Install
 
 ```bash
-npm install super-tiny-signal
+npm install signalry
 ```
 
 Using the React adapter? Install React too:
@@ -46,6 +46,10 @@ npm install react react-dom
 
 Works with Node.js 18+ and modern browsers.
 
+> **Renamed from `super-tiny-signal`.** Install `signalry` and update imports
+> from `super-tiny-signal` and its subpaths. The devtools global is now
+> `window.__SIGNALRY__`.
+
 ## Quick start
 
 Everything starts with the `.value` API:
@@ -55,7 +59,7 @@ Everything starts with the `.value` API:
 - `effect()` runs a function now, and runs it again whenever a signal it reads changes. It returns a function you call to stop it.
 
 ```ts
-import { signal, computed, effect } from "super-tiny-signal";
+import { signal, computed, effect } from "signalry";
 
 const count = signal(0);
 const doubled = computed(() => count.value * 2);
@@ -75,8 +79,8 @@ For how dependencies are tracked, how updates are batched, and how to clean up, 
 Read and write a signal in a component with `useSignalValue` and `useSetSignal`. No Babel transform or `useSignals()` call is needed:
 
 ```tsx
-import { signal } from "super-tiny-signal";
-import { useSignalValue, useSetSignal } from "super-tiny-signal/react";
+import { signal } from "signalry";
+import { useSignalValue, useSetSignal } from "signalry/react";
 
 const count = signal(0);
 
@@ -108,7 +112,7 @@ Use `useStoreSelector` when you need a value built from several fields. Use `Pro
 A store groups related state and the functions that change it:
 
 ```ts
-import { createStore } from "super-tiny-signal";
+import { createStore } from "signalry";
 
 type Counter = { count: number; increment: () => void };
 
@@ -135,7 +139,7 @@ Stores also support selectors, persistence, hydration, server-side rendering, an
 - It keeps showing the last successful value while the new one loads.
 
 ```ts
-import { asyncComputed, signal } from "super-tiny-signal";
+import { asyncComputed, signal } from "signalry";
 
 const userId = signal(1);
 
@@ -178,11 +182,11 @@ function Counter() {
 }
 ```
 
-And the same thing in super-tiny-signal:
+And the same thing in signalry:
 
 ```tsx
-import { createStore } from "super-tiny-signal";
-import { useSignalValue } from "super-tiny-signal/react";
+import { createStore } from "signalry";
+import { useSignalValue } from "signalry/react";
 
 type Counter = { count: number; increment: () => void };
 
@@ -213,11 +217,11 @@ function Counter() {
 }
 ```
 
-And in super-tiny-signal:
+And in signalry:
 
 ```tsx
-import { signal } from "super-tiny-signal";
-import { useSignalValue } from "super-tiny-signal/react";
+import { signal } from "signalry";
+import { useSignalValue } from "signalry/react";
 
 const count = signal(0);
 
@@ -243,11 +247,11 @@ function Counter() {
 }
 ```
 
-And in super-tiny-signal:
+And in signalry:
 
 ```tsx
-import { signal, computed } from "super-tiny-signal";
-import { useSignalValue, useSetSignal } from "super-tiny-signal/react";
+import { signal, computed } from "signalry";
+import { useSignalValue, useSetSignal } from "signalry/react";
 
 const count = signal(0);
 const doubled = computed(() => count.value * 2);
@@ -273,7 +277,7 @@ If you want signals and a store in one package, with React hooks that need no bu
 
 Numbers are milliseconds; lower is better. Bold marks the fastest result in each row, and a dash means the library doesn't provide that primitive or isn't part of the comparison. These are deliberately small loops, not frame budgets. See [what each row means in practice](benchmarks/README.md#what-each-benchmark-means-in-a-real-app) and [how the numbers were produced](benchmarks/README.md#how-we-measured) before drawing conclusions.
 
-| Test | super-tiny-signal | Preact Signals | Zustand | Jotai | Legend-State |
+| Test | signalry | Preact Signals | Zustand | Jotai | Legend-State |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Read and write a signal (1M times) | **1.11** | 5.89 | - | - | - |
 | 1 listener, 10,000 notifications | 1.09 | **0.53** | 0.66 | 7.52 | 5.74 |
@@ -318,7 +322,7 @@ bun run examples:typecheck
 ## Start building
 
 ```bash
-npm install super-tiny-signal
+npm install signalry
 ```
 
 Build one screen with a signal, a computed value, and a store field. The [quick start](#quick-start) walks through the core API, and the [examples](examples) show the full wiring.

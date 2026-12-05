@@ -75,7 +75,7 @@ describe("signal and effect edge cases: signal surface", () => {
     expect(count.toString()).toBe("3");
     expect(count.toJSON()).toBe(3);
     expect(JSON.stringify({ count })).toBe('{"count":3}');
-    expect(count.brand).toBe(Symbol.for("super-tiny-signal"));
+    expect(count.brand).toBe(Symbol.for("signalry"));
   });
 });
 

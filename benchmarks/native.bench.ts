@@ -1,7 +1,7 @@
 /**
  * Native state-library benchmark.
  *
- * Compares super-tiny-signal with Preact Signals, Jotai, Zustand, and
+ * Compares signalry with Preact Signals, Jotai, Zustand, and
  * Legend-State by calling each library's own API directly. No adapter layer is
  * introduced and no missing capability is emulated, so "—" always means the
  * library does not expose that primitive.
@@ -60,7 +60,7 @@ const MEASURE_MS = Number(Bun.env.BENCH_TIME ?? 1_000);
 const WARMUP_MS = Number(Bun.env.BENCH_WARMUP ?? 200);
 
 const LIBS: Array<{ key: Lib; label: string }> = [
-  { key: "sts", label: "super-tiny" },
+  { key: "sts", label: "signalry" },
   { key: "jotai", label: "jotai" },
   { key: "zustand", label: "zustand" },
   { key: "legend", label: "legend" },

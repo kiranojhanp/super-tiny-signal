@@ -9,7 +9,7 @@
  * Not part of the public API.
  */
 export const SET_STATE_OVERRIDE: unique symbol = Symbol.for(
-  "super-tiny-signal.setStateOverride"
+  "signalry.setStateOverride"
 );
 
 /**
@@ -19,7 +19,7 @@ export const SET_STATE_OVERRIDE: unique symbol = Symbol.for(
  * Not part of the public API.
  */
 export const HYDRATED_SIGNAL: unique symbol = Symbol.for(
-  "super-tiny-signal.hydratedSignal"
+  "signalry.hydratedSignal"
 );
 
 /**
@@ -29,5 +29,5 @@ export const HYDRATED_SIGNAL: unique symbol = Symbol.for(
  * Not part of the public API.
  */
 export const PERSIST_API: unique symbol = Symbol.for(
-  "super-tiny-signal.persistApi"
+  "signalry.persistApi"
 );

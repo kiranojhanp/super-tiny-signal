@@ -24,7 +24,7 @@ bun run bench            # native + React benchmarks
 - Add regression tests for bug fixes.
 - Keep the public surface documented in `README.md` / `docs/`.
 - Add runtime dependencies only when absolutely necessary.
-- Preserve the React `"use client"` boundary in `super-tiny-signal/react`.
+- Preserve the React `"use client"` boundary in `signalry/react`.
 - Run every check before you open a PR.
 - Do not commit generated `dist/` output.
 

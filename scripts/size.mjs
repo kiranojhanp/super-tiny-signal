@@ -3,7 +3,7 @@ import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 
 const ROOT = process.cwd();
-const CACHE = join(ROOT, "node_modules/.cache/super-tiny-signal-size");
+const CACHE = join(ROOT, "node_modules/.cache/signalry-size");
 const BASELINE = join(ROOT, "size-baseline.json");
 const TOLERANCE = 0.05;
 
@@ -21,19 +21,19 @@ stop();
 const entries = [
   {
     key: ".",
-    label: "super-tiny-signal",
-    source: coreConsumer("super-tiny-signal"),
+    label: "signalry",
+    source: coreConsumer("signalry"),
   },
   {
     key: "./core",
     label: "./core",
-    source: coreConsumer("super-tiny-signal/core"),
+    source: coreConsumer("signalry/core"),
   },
   {
     key: "./store",
     label: "./store",
     source: `
-import { createStore } from "super-tiny-signal/store";
+import { createStore } from "signalry/store";
 const store = createStore(() => ({ count: 0 }));
 store.setState({ count: 1 });
 store.getState();
@@ -43,23 +43,23 @@ store.getState();
     key: "./persist",
     label: "./persist",
     source: `
-import { persist } from "super-tiny-signal/persist";
-globalThis.__superTinySignalSize = persist;
+import { persist } from "signalry/persist";
+globalThis.__signalrySize = persist;
 `,
   },
   {
     key: "./dom",
     label: "./dom",
     source: `
-import { bindText } from "super-tiny-signal/dom";
-globalThis.__superTinySignalSize = bindText;
+import { bindText } from "signalry/dom";
+globalThis.__signalrySize = bindText;
 `,
   },
   {
     key: "./hooks",
     label: "./hooks",
     source: `
-import { useState } from "super-tiny-signal/hooks";
+import { useState } from "signalry/hooks";
 const [value, setValue] = useState(0);
 setValue(1);
 void value;
@@ -69,18 +69,18 @@ void value;
     key: "./react",
     label: "./react",
     source: `
-import { signal } from "super-tiny-signal";
-import { useSignalValue } from "super-tiny-signal/react";
-globalThis.__superTinySignalSize = [signal, useSignalValue];
+import { signal } from "signalry";
+import { useSignalValue } from "signalry/react";
+globalThis.__signalrySize = [signal, useSignalValue];
 `,
   },
   {
     key: "./devtools",
     label: "./devtools",
     source: `
-import { signal } from "super-tiny-signal";
-import { devtools, inspectSignal } from "super-tiny-signal/devtools";
-globalThis.__superTinySignalSize = [signal, devtools, inspectSignal];
+import { signal } from "signalry";
+import { devtools, inspectSignal } from "signalry/devtools";
+globalThis.__signalrySize = [signal, devtools, inspectSignal];
 `,
   },
 ];
@@ -153,12 +153,12 @@ async function measure() {
   ]) {
     if (core.text.includes(marker)) {
       throw new Error(
-        `super-tiny-signal/core import pulled in ${marker}; core must stay independent`
+        `signalry/core import pulled in ${marker}; core must stay independent`
       );
     }
   }
   if (/from\s*["']react["']|require\(["']react["']\)/.test(core.text)) {
-    throw new Error("super-tiny-signal/core must not import React");
+    throw new Error("signalry/core must not import React");
   }
 
   return results;

@@ -8,7 +8,7 @@
     "measureMs": 1000,
     "warmupMs": 200,
     "libraries": [
-      { "key": "sts", "label": "super-tiny" },
+      { "key": "sts", "label": "signalry" },
       { "key": "preact", "label": "preact" },
       { "key": "zustand", "label": "zustand" },
       { "key": "jotai", "label": "jotai" },
@@ -78,15 +78,15 @@
     "updates": 100,
     "runs": 15,
     "results": {
-      "super-tiny useStoreSelector": { "time": 47.2, "min": 40.22, "max": 64.13, "renders": 100, "kind": "broad" },
-      "super-tiny useSignalValue(store.field)": { "time": 25.97, "min": 23.01, "max": 53.77, "renders": 100, "kind": "field" },
+      "signalry useStoreSelector": { "time": 47.2, "min": 40.22, "max": 64.13, "renders": 100, "kind": "broad" },
+      "signalry useSignalValue(store.field)": { "time": 25.97, "min": 23.01, "max": 53.77, "renders": 100, "kind": "field" },
       "Zustand useStore": { "time": 43.27, "min": 39.6, "max": 57.08, "renders": 100, "kind": "broad" },
       "Legend-State useSelector": { "time": 26.84, "min": 21.39, "max": 39.09, "renders": 100, "kind": "field" },
       "Jotai useAtomValue": { "time": 23.84, "min": 21.14, "max": 28.11, "renders": 100, "kind": "field" },
-      "control: super-tiny useSyncExternalStore": { "time": 43.08, "min": 37.06, "max": 51.13, "renders": 100, "kind": "control" },
-      "control: super-tiny hook on Zustand store": { "time": 44.47, "min": 38.89, "max": 51.55, "renders": 100, "kind": "control" },
-      "control: Zustand hook on super-tiny store": { "time": 43.4, "min": 35.4, "max": 69.19, "renders": 100, "kind": "control" },
-      "control: super-tiny field signal, direct write": { "time": 27.72, "min": 24.27, "max": 32.71, "renders": 100, "kind": "field" }
+      "control: signalry useSyncExternalStore": { "time": 43.08, "min": 37.06, "max": 51.13, "renders": 100, "kind": "control" },
+      "control: signalry hook on Zustand store": { "time": 44.47, "min": 38.89, "max": 51.55, "renders": 100, "kind": "control" },
+      "control: Zustand hook on signalry store": { "time": 43.4, "min": 35.4, "max": 69.19, "renders": 100, "kind": "control" },
+      "control: signalry field signal, direct write": { "time": 27.72, "min": 24.27, "max": 32.71, "renders": 100, "kind": "field" }
     }
   }
 }

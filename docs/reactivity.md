@@ -56,7 +56,7 @@ sequenceDiagram
   array or object, without replacing the value.
 - `.subscribe(fn)` runs immediately and then on every committed change.
 - The default comparison is `Object.is`; pass `{ equals }` to customize it.
-- The library marks signals with `Symbol.for("super-tiny-signal")` so other
+- The library marks signals with `Symbol.for("signalry")` so other
   copies can recognize them.
 - A signal also works with `toJSON()` and string coercion.
 
@@ -113,19 +113,19 @@ Two alternate API forms are also supported:
 - Tuple signals: `const [read, write] = signal(0); read(); write(1)`.
 - Callable derived values: `const read = derived(() => count.value * 2); read()`.
 
-The framework-agnostic hooks in `super-tiny-signal/hooks` also return callable
+The framework-agnostic hooks in `signalry/hooks` also return callable
 getters (`useMemo` returns `() => T`, `useState` returns `[get, set]`). These
 forms are supported and documented, but `.value` is the standard API because it
 is directly typed, has no extra call layer, and makes reads versus writes
 obvious. Tuple and callable forms allocate a wrapper, so treat them as secondary
 helpers rather than the primary surface. The root entry also re-exports the
-hooks; prefer `super-tiny-signal/hooks` for new framework-agnostic code.
+hooks; prefer `signalry/hooks` for new framework-agnostic code.
 
 `untracked(fn)` runs a callback without recording dependencies. `action(fn)`
 wraps a function so its writes are batched and its reads are untracked.
 
 ```ts
-import { action, signal } from "super-tiny-signal";
+import { action, signal } from "signalry";
 
 const a = signal(0);
 const b = signal(0);

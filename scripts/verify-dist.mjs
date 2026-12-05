@@ -85,8 +85,8 @@ const rootCjsSource = readFileSync(
   new URL("../dist/index.cjs", import.meta.url),
   "utf8"
 );
-assert.doesNotMatch(rootEsmSource, /__SUPER_TINY_SIGNAL__|REDUX_DEVTOOLS/);
-assert.doesNotMatch(rootCjsSource, /__SUPER_TINY_SIGNAL__|REDUX_DEVTOOLS/);
+assert.doesNotMatch(rootEsmSource, /__SIGNALRY__|REDUX_DEVTOOLS/);
+assert.doesNotMatch(rootCjsSource, /__SIGNALRY__|REDUX_DEVTOOLS/);
 
 // The React and core entries must reference shared runtime chunks instead of
 // embedding a second copy of the reactive engine.

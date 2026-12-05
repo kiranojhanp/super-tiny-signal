@@ -20,7 +20,7 @@ and hydration.
 A store groups state and the functions that change it. Start with a counter:
 
 ```ts
-import { createStore } from "super-tiny-signal";
+import { createStore } from "signalry";
 
 type Counter = {
   count: number;
@@ -230,7 +230,7 @@ Updates made inside `onRehydrateStorage` callbacks are persisted normally.
 ### JSON storage
 
 ```ts
-import { createJSONStorage } from "super-tiny-signal";
+import { createJSONStorage } from "signalry";
 
 const localStorageAdapter = createJSONStorage(() => localStorage);
 const sessionStorageAdapter = createJSONStorage(() => sessionStorage);
@@ -244,7 +244,7 @@ earlier writes remain readable.
 ### IndexedDB
 
 ```ts
-import { createIndexedDBStorage } from "super-tiny-signal";
+import { createIndexedDBStorage } from "signalry";
 
 const indexedDBAdapter = createIndexedDBStorage("my-app", "kv", 1);
 // ...

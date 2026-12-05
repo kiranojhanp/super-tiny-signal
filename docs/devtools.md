@@ -1,6 +1,6 @@
 # Devtools
 
-`super-tiny-signal/devtools` is an optional debugging entry. It records signal,
+`signalry/devtools` is an optional debugging entry. It records signal,
 store, effect, and batch activity, and can send named actions to Redux DevTools.
 Read this page when you want to inspect updates at runtime or wire the library
 into Redux DevTools. Keep the entry out of production bundles.
@@ -18,7 +18,7 @@ devtools code. Gate the import behind a development check.
 - [Types](#types)
 
 ```bash
-npm install super-tiny-signal
+npm install signalry
 ```
 
 ```ts
@@ -27,17 +27,17 @@ import {
   getDevtoolsBus,
   inspectSignal,
   inspectComputed,
-} from "super-tiny-signal/devtools";
+} from "signalry/devtools";
 ```
 
 ## Event bus
 
 Subscribe to the bus to observe events as they happen. It is available on
-`window.__SUPER_TINY_SIGNAL__` (or `globalThis` in non-browser runtimes), keeps
+`window.__SIGNALRY__` (or `globalThis` in non-browser runtimes), keeps
 the last 1,000 events, and sends each new event to every subscriber.
 
 ```ts
-import { getDevtoolsBus } from "super-tiny-signal/devtools";
+import { getDevtoolsBus } from "signalry/devtools";
 
 const bus = getDevtoolsBus();
 
@@ -66,8 +66,8 @@ unsubscribe();
 Wrap a store to give actions names and send events to the bus.
 
 ```ts
-import { createStore } from "super-tiny-signal";
-import { devtools } from "super-tiny-signal/devtools";
+import { createStore } from "signalry";
+import { devtools } from "signalry/devtools";
 
 const base = createStore(() => ({ count: 0 }));
 
@@ -156,11 +156,11 @@ emits no events and does not connect to Redux DevTools.
 ## Inspecting signals and computed values
 
 ```ts
-import { signal, computed } from "super-tiny-signal";
+import { signal, computed } from "signalry";
 import {
   inspectSignal,
   inspectComputed,
-} from "super-tiny-signal/devtools";
+} from "signalry/devtools";
 
 const count = signal(0, { name: "count" });
 const doubled = computed(() => count.value * 2);
@@ -195,7 +195,7 @@ const store = devtools(
 
 ## Production and tree-shaking
 
-- The root entry never imports `super-tiny-signal/devtools`.
+- The root entry never imports `signalry/devtools`.
 - `sideEffects: false` is preserved, so an unused import is tree-shaken.
 - Core only checks whether devtools is loaded before a batch begins or ends.
   When the devtools entry is absent, that check does nothing.
@@ -206,7 +206,7 @@ const store = devtools(
 
 ```ts
 // store.dev.ts — imported instead of ./store in development.
-import { devtools } from "super-tiny-signal/devtools";
+import { devtools } from "signalry/devtools";
 import { base } from "./store";
 
 // `store` is the wrapped store. Read and write through this reference.
@@ -223,16 +223,16 @@ reference the app reads, and guard the condition with a flag your bundler
 actually defines:
 
 ```ts
-import { createStore } from "super-tiny-signal";
-import type { DevtoolsStore } from "super-tiny-signal/devtools";
-import type { Store } from "super-tiny-signal";
+import { createStore } from "signalry";
+import type { DevtoolsStore } from "signalry/devtools";
+import type { Store } from "signalry";
 
 const base = createStore(() => ({ count: 0 }));
 export let store: Store<{ count: number }> | DevtoolsStore<{ count: number }> =
   base;
 
 if (import.meta.env?.DEV) {
-  void import("super-tiny-signal/devtools").then(({ devtools }) => {
+  void import("signalry/devtools").then(({ devtools }) => {
     store = devtools(base, { name: "counter" });
   });
 }
@@ -247,5 +247,5 @@ import type {
   DevtoolsEventListener,
   DevtoolsOptions,
   DevtoolsStore,
-} from "super-tiny-signal/devtools";
+} from "signalry/devtools";
 ```

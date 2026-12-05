@@ -13,7 +13,7 @@ Do not open a public issue for security problems.
 
 Use GitHub’s private vulnerability reporting:
 
-https://github.com/kiranojhanp/super-tiny-signal/security/advisories/new
+https://github.com/kiranojhanp/signalry/security/advisories/new
 
 Include:
 

@@ -23,28 +23,28 @@ import {
   type ComputedFn,
   type Owner,
   type ReadonlySignal,
-} from "super-tiny-signal/core";
+} from "signalry/core";
 import {
   createStore as createCoreStore,
   type PersistApi,
   type Store,
-} from "super-tiny-signal/store";
+} from "signalry/store";
 import {
   createIndexedDBStorage,
   createJSONStorage,
   persist,
   type PersistenceOptions,
   type StorageAdapter,
-} from "super-tiny-signal/persist";
-import { bindAttr, bindText, effectOn, on } from "super-tiny-signal/dom";
-import { useEffect, useMemo, useState } from "super-tiny-signal/hooks";
+} from "signalry/persist";
+import { bindAttr, bindText, effectOn, on } from "signalry/dom";
+import { useEffect, useMemo, useState } from "signalry/hooks";
 import {
   Provider,
   useAsyncComputed,
   useHydrateStore,
   useSignalValue,
   useStoreSelector,
-} from "super-tiny-signal/react";
+} from "signalry/react";
 import {
   devtools,
   getDevtoolsBus,
@@ -53,13 +53,13 @@ import {
   type DevtoolsBus,
   type DevtoolsEvent,
   type DevtoolsStore,
-} from "super-tiny-signal/devtools";
+} from "signalry/devtools";
 import {
   createStore as createRootStore,
   signal as rootSignal,
   type ComputedSignal,
   type Store as RootStore,
-} from "super-tiny-signal";
+} from "signalry";
 
 const count = signal(0);
 const doubled = computed(() => count.value * 2);

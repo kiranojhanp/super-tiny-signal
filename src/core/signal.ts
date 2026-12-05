@@ -20,7 +20,7 @@ import {
 import { handleEffectError, untracked } from "./effect.js";
 import { ReactiveError } from "./errors.js";
 
-const BRAND = Symbol.for("super-tiny-signal");
+const BRAND = Symbol.for("signalry");
 
 type WriteListener = () => void;
 type ChangeListener<T> = (value: T) => void;

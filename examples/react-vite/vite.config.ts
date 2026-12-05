@@ -8,8 +8,8 @@ export default defineConfig({
   root,
   resolve: {
     alias: [
-      { find: "super-tiny-signal/react", replacement: `${lib}/react/index.js` },
-      { find: "super-tiny-signal", replacement: `${lib}/index.js` },
+      { find: "signalry/react", replacement: `${lib}/react/index.js` },
+      { find: "signalry", replacement: `${lib}/index.js` },
     ],
   },
   build: {

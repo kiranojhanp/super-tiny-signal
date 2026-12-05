@@ -4,7 +4,7 @@ Read this page when you need to understand bundling, cross-entry behavior, or
 the size budget. It covers how the runtime, optional layers, and entry points
 fit together.
 
-Super Tiny Signal is one reactive graph with optional layers on top. Signals,
+Signalry is one reactive graph with optional layers on top. Signals,
 computed values, effects, stores, persistence, DOM bindings, React hooks, and
 devtools all resolve to the same runtime.
 
@@ -61,9 +61,9 @@ adapter, and devtools are thin layers over the same signal runtime.
 | `src/utils` | `deepEqual` and `shallow` equality |
 
 The core, store, persist, DOM, and hooks entries never import React. React is an
-optional peer used only by `super-tiny-signal/react`. The core also does not
+optional peer used only by `signalry/react`. The core also does not
 import DOM code: DOM bindings use an internal node-scoped effect helper, so
-`super-tiny-signal/core` works in Node and SSR without the DOM lib.
+`signalry/core` works in Node and SSR without the DOM lib.
 
 ## Package formats
 
@@ -95,8 +95,8 @@ import { i as signal } from "../signal-DJmDEbxo.js";
 export { signal } from "./signal-DJmDEbxo.js";
 ```
 
-A signal created through `super-tiny-signal` is the same class with the same
-reactive graph as one observed by hooks from `super-tiny-signal/react`, in both
+A signal created through `signalry` is the same class with the same
+reactive graph as one observed by hooks from `signalry/react`, in both
 ESM and CJS. `tests/package/cross-entry.test.tsx` covers this and runs after the
 build in CI.
 

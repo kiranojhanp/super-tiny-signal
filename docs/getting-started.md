@@ -24,7 +24,7 @@ you need.
 ## Installation
 
 ```bash
-npm install super-tiny-signal
+npm install signalry
 ```
 
 You only need React if you use the adapter:
@@ -34,7 +34,7 @@ npm install react react-dom
 ```
 
 ```ts
-import { useSignalValue } from "super-tiny-signal/react";
+import { useSignalValue } from "signalry/react";
 ```
 
 The package works with Node.js 18+, modern browsers, ESM, and CommonJS. It has
@@ -47,7 +47,7 @@ The whole idea fits in one file: create a value, derive from it, and watch it
 change.
 
 ```ts
-import { signal, computed, effect, batch } from "super-tiny-signal";
+import { signal, computed, effect, batch } from "signalry";
 
 const count = signal(1);
 const doubled = computed(() => count.value * 2);
@@ -71,7 +71,7 @@ stop();
 Use `signal()` to hold one value. Read and write it with `.value`.
 
 ```ts
-import { signal } from "super-tiny-signal";
+import { signal } from "signalry";
 
 const count = signal(0);
 
@@ -128,7 +128,7 @@ read-only: it recalculates when you read it after an input changes. `derived()`
 returns the same behavior as a callable function.
 
 ```ts
-import { signal, computed, derived } from "super-tiny-signal";
+import { signal, computed, derived } from "signalry";
 
 const count = signal(1);
 
@@ -161,7 +161,7 @@ An effect runs once immediately and records the signals it reads. When one of
 them changes, it runs again. Delivery is synchronous.
 
 ```ts
-import { signal, effect } from "super-tiny-signal";
+import { signal, effect } from "signalry";
 
 const count = signal(0);
 
@@ -176,7 +176,7 @@ stop();
 Group writes with `batch()`, which returns the callback result.
 
 ```ts
-import { batch, signal } from "super-tiny-signal";
+import { batch, signal } from "signalry";
 
 const a = signal(1);
 const b = signal(2);
@@ -200,7 +200,7 @@ callback registered during the run are disposed before the next run and when
 the effect stops.
 
 ```ts
-import { effect, onCleanup, signal } from "super-tiny-signal";
+import { effect, onCleanup, signal } from "signalry";
 
 const delay = signal(1_000);
 
@@ -217,7 +217,7 @@ Use `createRoot()` to group effects and cleanups that should live together
 without being tied to a component:
 
 ```ts
-import { createRoot, effect, onCleanup } from "super-tiny-signal";
+import { createRoot, effect, onCleanup } from "signalry";
 
 const dispose = createRoot((dispose) => {
   effect(() => {
@@ -242,7 +242,7 @@ Use `asyncComputed()` to run an async function and expose its value, status,
 and error as signals.
 
 ```ts
-import { signal, asyncComputed } from "super-tiny-signal";
+import { signal, asyncComputed } from "signalry";
 
 const userId = signal(1);
 
@@ -274,7 +274,7 @@ external `signal`. Call `user.dispose()` to stop tracking entirely.
 Use `until()` to wait for a reactive condition:
 
 ```ts
-import { signal, until } from "super-tiny-signal";
+import { signal, until } from "signalry";
 
 const loaded = signal(false);
 const ready = until(() => loaded.value, { timeout: 5_000 });
@@ -286,10 +286,10 @@ await ready;
 ## Framework-agnostic hooks
 
 Use `useState`, `useMemo`, and `useEffect` without a framework. Import them
-from `super-tiny-signal/hooks`:
+from `signalry/hooks`:
 
 ```ts
-import { useState, useMemo, useEffect } from "super-tiny-signal/hooks";
+import { useState, useMemo, useEffect } from "signalry/hooks";
 
 const [count, setCount] = useState(0);
 const doubled = useMemo(() => count() * 2);
@@ -313,7 +313,7 @@ from the document. For a custom binding, call `effectOn(node, fn)` to run an
 effect for as long as the node is connected.
 
 ```ts
-import { signal, bindText, bindAttr, on } from "super-tiny-signal";
+import { signal, bindText, bindAttr, on } from "signalry";
 
 const count = signal(1);
 const output = document.querySelector("#count")!;
@@ -335,7 +335,7 @@ A store groups state and the functions that change it. State fields become
 signals; actions stay plain functions.
 
 ```ts
-import { createStore } from "super-tiny-signal";
+import { createStore } from "signalry";
 
 type Counter = {
   count: number;
@@ -383,7 +383,7 @@ you need the latest value immediately, or destructure it with
 Use `persist` to save a store and restore it on the next visit.
 
 ```ts
-import { createStore, persist, createJSONStorage } from "super-tiny-signal";
+import { createStore, persist, createJSONStorage } from "signalry";
 
 const storage = createJSONStorage(() => localStorage);
 
@@ -417,8 +417,8 @@ validation, IndexedDB, and error handling.
 The React adapter uses normal hooks, so it needs no build transform.
 
 ```tsx
-import { signal } from "super-tiny-signal";
-import { useSignalValue, useSetSignal } from "super-tiny-signal/react";
+import { signal } from "signalry";
+import { useSignalValue, useSetSignal } from "signalry/react";
 
 const count = signal(0);
 
@@ -443,21 +443,21 @@ Start with the root entry, or import only the layer you need:
 
 | Import | Contents |
 | --- | --- |
-| `super-tiny-signal` | All framework-agnostic exports |
-| `super-tiny-signal/core` | Signals, computed/async computed, effects, ownership, batch, action, equality |
-| `super-tiny-signal/store` | `createStore` and store types |
-| `super-tiny-signal/persist` | `persist` and storage adapters |
-| `super-tiny-signal/dom` | `bindText`, `bindAttr`, `on` |
-| `super-tiny-signal/hooks` | Framework-agnostic `useState`, `useMemo`, `useEffect` |
-| `super-tiny-signal/react` | React adapter (optional peer) |
-| `super-tiny-signal/devtools` | Dev-only event bus, middleware, inspectors |
+| `signalry` | All framework-agnostic exports |
+| `signalry/core` | Signals, computed/async computed, effects, ownership, batch, action, equality |
+| `signalry/store` | `createStore` and store types |
+| `signalry/persist` | `persist` and storage adapters |
+| `signalry/dom` | `bindText`, `bindAttr`, `on` |
+| `signalry/hooks` | Framework-agnostic `useState`, `useMemo`, `useEffect` |
+| `signalry/react` | React adapter (optional peer) |
+| `signalry/devtools` | Dev-only event bus, middleware, inspectors |
 
 ```ts
-import { signal, computed } from "super-tiny-signal/core";
-import { createStore } from "super-tiny-signal/store";
+import { signal, computed } from "signalry/core";
+import { createStore } from "signalry/store";
 ```
 
-`super-tiny-signal/core` does not import store, persistence, DOM, React, or
+`signalry/core` does not import store, persistence, DOM, React, or
 devtools code. All entries share one runtime, so a signal created through one
 entry works with hooks from another.
 
@@ -492,12 +492,12 @@ import {
   useState,
   deepEqual,
   shallow,
-} from "super-tiny-signal";
+} from "signalry";
 
-import type { Store, ComputedSignal } from "super-tiny-signal";
+import type { Store, ComputedSignal } from "signalry";
 ```
 
-React hooks and helpers are exported from `super-tiny-signal/react`.
+React hooks and helpers are exported from `signalry/react`.
 
 ## Next steps
 

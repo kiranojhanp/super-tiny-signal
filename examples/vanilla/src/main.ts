@@ -1,4 +1,4 @@
-import { bindText, on, signal } from "super-tiny-signal";
+import { bindText, on, signal } from "signalry";
 
 const count = signal(0);
 const output = document.querySelector<HTMLElement>("#count");

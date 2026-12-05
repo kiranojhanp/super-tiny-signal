@@ -20,7 +20,7 @@ lifecycle details. Each recipe builds on the public API.
 exposes explicit loading/error signals.
 
 ```ts
-import { asyncComputed, signal } from "super-tiny-signal";
+import { asyncComputed, signal } from "signalry";
 
 const query = signal("");
 
@@ -49,7 +49,7 @@ Use `partialize` to persist only durable fields, `version` to track the schema,
 and `validate` to reject malformed storage.
 
 ```ts
-import { createStore, persist, createJSONStorage } from "super-tiny-signal";
+import { createStore, persist, createJSONStorage } from "signalry";
 
 type Theme = "light" | "dark";
 
@@ -113,7 +113,7 @@ if (!store.persist?.hasHydrated()) {
 and command dispatchers where reads should not subscribe.
 
 ```ts
-import { action, createStore } from "super-tiny-signal";
+import { action, createStore } from "signalry";
 
 const store = createStore(() => ({ count: 0, lastUpdated: 0 }));
 
@@ -135,11 +135,11 @@ observe the intermediate `count` without its matching timestamp.
 new object with the same values.
 
 ```tsx
-import { createStore } from "super-tiny-signal";
+import { createStore } from "signalry";
 import {
   useShallow,
   useStoreSelector,
-} from "super-tiny-signal/react";
+} from "signalry/react";
 
 type AppState = {
   user: { name: string; email: string };
@@ -169,8 +169,8 @@ render should wait for storage.
 
 ```tsx
 import { Suspense } from "react";
-import { createStore } from "super-tiny-signal";
-import { useStoreValue } from "super-tiny-signal/react";
+import { createStore } from "signalry";
+import { useStoreValue } from "signalry/react";
 
 const store = createStore(() => ({ pageSize: 20 }));
 
@@ -199,12 +199,12 @@ Create the store inside the request, pass it through `Provider`, and seed it wit
 
 ```tsx
 import { renderToString } from "react-dom/server";
-import { createStore } from "super-tiny-signal";
+import { createStore } from "signalry";
 import {
   Provider,
   useHydrateStore,
   useStoreValue,
-} from "super-tiny-signal/react";
+} from "signalry/react";
 
 function renderRequest(snapshot: { count: number }) {
   const store = createStore(() => ({ count: 0 }));
@@ -238,7 +238,7 @@ Bindings own their effects and clean up when the node leaves the document.
 Unsafe URL attributes and inline event handlers are removed rather than written.
 
 ```ts
-import { bindAttr, bindText, on, signal } from "super-tiny-signal";
+import { bindAttr, bindText, on, signal } from "signalry";
 
 const count = signal(0);
 const output = document.querySelector("#count")!;
@@ -261,7 +261,7 @@ Computed values can combine fields from multiple stores. The computation tracks
 only the signals it reads.
 
 ```ts
-import { computed, createStore } from "super-tiny-signal";
+import { computed, createStore } from "signalry";
 
 const cart = createStore(() => ({
   items: [] as Array<{ price: number; quantity: number }>,

@@ -390,15 +390,15 @@ async function runJotai(): Promise<RunResult> {
 }
 
 const results = await measureAll({
-  "super-tiny useStoreSelector": runSts,
-  "super-tiny useSignalValue(store.field)": runStsSignalField,
+  "signalry useStoreSelector": runSts,
+  "signalry useSignalValue(store.field)": runStsSignalField,
   "Zustand useStore": runZustand,
   "Legend-State useSelector": runLegend,
   "Jotai useAtomValue": runJotai,
-  "control: super-tiny useSyncExternalStore": runStsSimple,
-  "control: super-tiny hook on Zustand store": runStsHookOnZustand,
-  "control: Zustand hook on super-tiny store": runZustandOnSts,
-  "control: super-tiny field signal, direct write": runStsSignalFieldDirect,
+  "control: signalry useSyncExternalStore": runStsSimple,
+  "control: signalry hook on Zustand store": runStsHookOnZustand,
+  "control: Zustand hook on signalry store": runZustandOnSts,
+  "control: signalry field signal, direct write": runStsSignalFieldDirect,
 });
 
 console.log(

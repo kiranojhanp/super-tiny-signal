@@ -202,11 +202,11 @@ function scatter() {
     top + plotHeight - (Math.log(value / min) / Math.log(max / min)) * plotHeight;
 
   let out = "";
-  out += text(70, 72, "super-tiny-signal vs Preact Signals", 40, { bold: true });
+  out += text(70, 72, "signalry vs Preact Signals", 40, { bold: true });
   out += text(
     70,
     112,
-    "Shared native signal tasks. Both axes use the same log scale; points below the dashed line are faster in super-tiny.",
+    "Shared native signal tasks. Both axes use the same log scale; points below the dashed line are faster in signalry.",
     20,
     { fill: MUTED }
   );
@@ -231,7 +231,7 @@ function scatter() {
     20,
     { anchor: "middle", fill: MUTED }
   );
-  out += `<text x="34" y="${top + plotHeight / 2}" font-family="${FONT}" font-size="20" fill="${MUTED}" text-anchor="middle" transform="rotate(-90 34 ${top + plotHeight / 2})">super-tiny-signal (ms, log scale)</text>`;
+  out += `<text x="34" y="${top + plotHeight / 2}" font-family="${FONT}" font-size="20" fill="${MUTED}" text-anchor="middle" transform="rotate(-90 34 ${top + plotHeight / 2})">signalry (ms, log scale)</text>`;
 
   out += line(x(min), y(min), x(max), y(max), {
     stroke: "#8395a7",
@@ -260,7 +260,7 @@ function scatter() {
   }
 
   out += `<circle cx="${left + 26}" cy="${height - 96}" r="9" fill="${TEAL}"/>`;
-  out += text(left + 44, height - 90, "super-tiny faster", 16, { fill: MUTED });
+  out += text(left + 44, height - 90, "signalry faster", 16, { fill: MUTED });
   out += `<circle cx="${left + 250}" cy="${height - 96}" r="9" fill="${AMBER}"/>`;
   out += text(left + 268, height - 90, "Preact faster", 16, { fill: MUTED });
   out += line(left + 430, height - 96, left + 480, height - 96, {

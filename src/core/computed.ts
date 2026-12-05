@@ -12,8 +12,8 @@ import {
 import { flushQueue } from "./reactive/scheduler.js";
 import { effect, untracked } from "./effect.js";
 
-const COMPUTED_BRAND = Symbol.for("super-tiny-signal");
-const COMPUTED_MARK = Symbol.for("super-tiny-signal/computed");
+const COMPUTED_BRAND = Symbol.for("signalry");
+const COMPUTED_MARK = Symbol.for("signalry/computed");
 const MAX_EVALUATION_DEPTH = 1024;
 let evaluationDepth = 0;
 

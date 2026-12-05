@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
-import { signal } from "super-tiny-signal";
-import { useSetSignal, useSignalValue } from "super-tiny-signal/react";
+import { signal } from "signalry";
+import { useSetSignal, useSignalValue } from "signalry/react";
 
 const count = signal(0);
 
@@ -10,7 +10,7 @@ function App() {
 
   return (
     <main>
-      <h1>super-tiny-signal</h1>
+      <h1>signalry</h1>
       <button onClick={() => setValue((previous) => previous + 1)}>
         count: {value}
       </button>

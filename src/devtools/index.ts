@@ -1,6 +1,6 @@
 /**
  * Dev-only, opt-in devtools. This module is a separate entry point
- * (`super-tiny-signal/devtools`) and is not imported by the root entry.
+ * (`signalry/devtools`) and is not imported by the root entry.
  */
 import { effect } from "../core/effect.js";
 import type { Computed } from "../core/computed.js";
@@ -8,7 +8,7 @@ import { addSignalWriteListener, type Signal } from "../core/signal.js";
 import { setBatchEventHook } from "../core/reactive/scheduler.js";
 import type { StateData, Store } from "../types/index.js";
 
-export const DEVTOOLS_GLOBAL_KEY = "__SUPER_TINY_SIGNAL__";
+export const DEVTOOLS_GLOBAL_KEY = "__SIGNALRY__";
 
 export type DevtoolsEvent =
   | {
@@ -127,7 +127,7 @@ function createBus(): DevtoolsBus {
         try {
           listener(event);
         } catch (error) {
-          console.error("[super-tiny-signal/devtools] listener failed:", error);
+          console.error("[signalry/devtools] listener failed:", error);
         }
       }
     },

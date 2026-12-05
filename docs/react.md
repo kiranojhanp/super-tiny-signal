@@ -6,15 +6,15 @@ hydration, and server rendering. The adapter is optional.
 Import it from the React subpath:
 
 ```tsx
-import { signal } from "super-tiny-signal";
-import { useSignalValue, useSetSignal } from "super-tiny-signal/react";
+import { signal } from "signalry";
+import { useSignalValue, useSetSignal } from "signalry/react";
 ```
 
 React 18+ is required. The adapter uses React's external-store API, caches
 snapshots, and works with StrictMode, concurrent rendering, and SSR.
 
-Signals from `super-tiny-signal` work directly with hooks from
-`super-tiny-signal/react`; both entries share one runtime.
+Signals from `signalry` work directly with hooks from
+`signalry/react`; both entries share one runtime.
 
 ## Contents
 
@@ -32,8 +32,8 @@ Signals from `super-tiny-signal` work directly with hooks from
 Use these hooks to read, set, and create signals inside a component.
 
 ```tsx
-import { signal } from "super-tiny-signal";
-import { useSignalValue, useSetSignal } from "super-tiny-signal/react";
+import { signal } from "signalry";
+import { useSignalValue, useSetSignal } from "signalry/react";
 
 const count = signal(0);
 
@@ -71,8 +71,8 @@ function. It aborts on unmount and keeps the last successful value while a
 newer request is pending or after a failure:
 
 ```tsx
-import { signal } from "super-tiny-signal";
-import { useAsyncComputed } from "super-tiny-signal/react";
+import { signal } from "signalry";
+import { useAsyncComputed } from "signalry/react";
 
 const userId = signal(1);
 
@@ -103,7 +103,7 @@ a one-shot React 19 `use()` read:
 
 ```tsx
 import { use } from "react";
-import { computed, toPromise } from "super-tiny-signal";
+import { computed, toPromise } from "signalry";
 
 const greeting = computed(() => `Hello ${name.value}`);
 
@@ -121,8 +121,8 @@ component must re-render on changes. For async values, prefer
 ## Store hooks
 
 ```tsx
-import { createStore } from "super-tiny-signal";
-import { useSetState, useStoreSelector, useStoreValue } from "super-tiny-signal/react";
+import { createStore } from "signalry";
+import { useSetState, useStoreSelector, useStoreValue } from "signalry/react";
 
 type Counter = { count: number; theme: "light" | "dark" };
 
@@ -157,7 +157,7 @@ single-field path: only components reading that field re-render, even in a
 large store.
 
 ```tsx
-import { useSignalValue } from "super-tiny-signal/react";
+import { useSignalValue } from "signalry/react";
 
 function Count() {
   const count = useSignalValue(store.count);
@@ -174,7 +174,7 @@ If a selector returns a new object each time, use `useShallow` to avoid a render
 when the contents are equal:
 
 ```tsx
-import { useShallow, useStoreSelector } from "super-tiny-signal/react";
+import { useShallow, useStoreSelector } from "signalry/react";
 
 function Summary() {
   const select = useShallow(
@@ -198,7 +198,7 @@ store without keeping the old subscription.
 it creates one empty store for its subtree. `SignalProvider` is an alias.
 
 ```tsx
-import { Provider, useStoreValue } from "super-tiny-signal/react";
+import { Provider, useStoreValue } from "signalry/react";
 
 function App() {
   return (
@@ -213,7 +213,7 @@ Hooks outside a Provider use the process-wide default store. Replace it for
 tests or server-side bootstrapping:
 
 ```ts
-import { getDefaultStore, setDefaultStore } from "super-tiny-signal/react";
+import { getDefaultStore, setDefaultStore } from "signalry/react";
 
 setDefaultStore(createStore(() => ({ count: 0 })));
 const store = getDefaultStore();
@@ -250,12 +250,12 @@ store per request, pass it through `Provider`, and seed it with
 ```tsx
 // server.tsx
 import { renderToString } from "react-dom/server";
-import { createStore } from "super-tiny-signal";
+import { createStore } from "signalry";
 import {
   Provider,
   useHydrateStore,
   useStoreValue,
-} from "super-tiny-signal/react";
+} from "signalry/react";
 
 function renderRequest(snapshot: { count: number }) {
   const store = createStore(() => ({ count: 0 }));
@@ -343,5 +343,5 @@ import {
   useStoreHydration,
   useStoreCallback,
   useHydrateStore,
-} from "super-tiny-signal/react";
+} from "signalry/react";
 ```

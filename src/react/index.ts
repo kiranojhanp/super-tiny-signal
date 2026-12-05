@@ -78,7 +78,7 @@ export function setDefaultStore<T>(store: Store<T>): void {
   ) {
     warnedAboutDefaultStore = true;
     console.warn(
-      "[super-tiny-signal] setDefaultStore() was called after server rendering " +
+      "[signalry] setDefaultStore() was called after server rendering " +
         "began. The default store is process-wide and can leak state between " +
         "requests. Use <Provider store={...}> or pass an explicit store to hooks " +
         "for SSR."

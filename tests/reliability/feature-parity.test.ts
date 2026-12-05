@@ -18,7 +18,7 @@ describe("feature parity", () => {
     expect(sig.value).toBe(1);
     expect(sig.peek()).toBe(1);
     expect(typeof sig.subscribe).toBe("function");
-    expect(sig.brand).toBe(Symbol.for("super-tiny-signal"));
+    expect(sig.brand).toBe(Symbol.for("signalry"));
   });
 
   test("batch() returns the callback result", () => {
