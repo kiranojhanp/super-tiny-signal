@@ -31,12 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking:** Renamed the package from `super-tiny-signal` to
-  `@kiranojhanp/signalry`. Update imports and subpaths to
-  `@kiranojhanp/signalry`, `@kiranojhanp/signalry/react`, and so on. npm
-  requires the scope because the unscoped `signalry` name is too similar to an
-  existing package. The signal brand symbol is now `Symbol.for("signalry")`,
-  and the devtools global is now `window.__SIGNALRY__`.
 - Store fields are now typed as signals: `store.field.value`,
   `store.field.peek()`, and `useSignalValue(store.field)` typecheck. `getState()`
   and `getInitialState()` keep returning the plain state object.

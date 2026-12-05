@@ -46,11 +46,6 @@ npm install react react-dom
 
 Works with Node.js 18+ and modern browsers.
 
-> **Renamed from `super-tiny-signal`.** The npm package is now
-> `@kiranojhanp/signalry`; npm requires the scope because the unscoped name is
-> too similar to an existing package. Update imports from `super-tiny-signal`
-> and its subpaths. The devtools global is now `window.__SIGNALRY__`.
-
 ## Quick start
 
 Everything starts with the `.value` API:
