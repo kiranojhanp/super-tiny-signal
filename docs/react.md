@@ -37,7 +37,17 @@ The React subpath and the root entry share one runtime module instance. Importin
 `signal` from `super-tiny-signal` and `useSignalValue` from
 `super-tiny-signal/react` is supported and recommended; there is no need to
 import signals from the React subpath. See
-[architecture and package formats](README.md#one-runtime-across-entry-points).
+[architecture and packaging](architecture.md#one-runtime-across-entry-points).
+
+## Contents
+
+- [Signal hooks](#signal-hooks)
+- [Async values](#async-values)
+- [Store hooks](#store-hooks)
+- [Provider](#provider)
+- [Async hydration and Suspense](#async-hydration-and-suspense)
+- [SSR and per-request stores](#ssr-and-per-request-stores)
+- [Concurrency and cleanup](#concurrency-and-cleanup)
 
 ## Signal hooks
 

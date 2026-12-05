@@ -5,6 +5,15 @@ imported by the root entry, so builds that never import it ship no devtools
 code. Keep it out of production bundles (or gate the import behind a development
 check).
 
+## Contents
+
+- [Event bus](#event-bus)
+- [Store middleware](#store-middleware)
+- [Inspecting signals and computed values](#inspecting-signals-and-computed-values)
+- [Hydration](#hydration)
+- [Production and tree-shaking](#production-and-tree-shaking)
+- [Types](#types)
+
 ```bash
 npm install super-tiny-signal
 ```

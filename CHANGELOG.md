@@ -101,8 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which bundles a representative consumer for every entry with `Bun.build` and
   fails CI when minified or gzip bytes grow more than 5%. `bun run size` prints
   the table; `bun run size:update` refreshes the baseline.
-- Source maps are no longer published. The tarball drops from ~141 kB to ~69 kB
-  packed (~538 kB to ~216 kB unpacked) with no consumer-bundle change. Use
+- Source maps are no longer published. The tarball drops from ~141 kB to ~71 kB
+  packed (~538 kB to ~221 kB unpacked) with no consumer-bundle change. Use
   `bun run build:debug` for a local build with maps.
 - Added a consumer typecheck against the built declarations
   (`bun run test:types:package`) and extended dist verification to every ESM/CJS
@@ -110,6 +110,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documented the single-runtime design, subpath imports, and measured size table
   in `README.md`, `docs/README.md`, and `docs/getting-started.md`, and clarified
   the recommended root-signal/React-hook import style in `docs/react.md`.
+- Reworked the documentation entry points: the README now leads with the
+  one-graph value proposition, progressive examples, and honest size/perf
+  highlights; `docs/README.md` is a task-oriented docs home; and
+  `docs/architecture.md` holds the module map, entry-point/runtime explanation,
+  and size-budget details. Long guides now have contents lists.
 
 ## [0.1.2] - 2026-12-03
 

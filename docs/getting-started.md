@@ -1,5 +1,21 @@
 # Getting started
 
+## Contents
+
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Signals](#signals)
+- [Computed values](#computed-values)
+- [Effects and scheduling](#effects-and-scheduling)
+- [Async computed values](#async-computed-values)
+- [Framework-agnostic hooks](#framework-agnostic-hooks)
+- [Vanilla DOM helpers](#vanilla-dom-helpers)
+- [Stores](#stores)
+- [Persistence](#persistence)
+- [React](#react)
+- [Entry points](#entry-points)
+- [Full exports](#full-exports)
+
 ## Installation
 
 ```bash
@@ -390,6 +406,14 @@ import type { Store, ComputedSignal } from "super-tiny-signal";
 ```
 
 React hooks and helpers are exported from `super-tiny-signal/react`.
+
+## Next steps
+
+- [React integration](react.md) — hooks, Provider, async values, SSR, and Suspense.
+- [Store and persistence](store-and-persistence.md) — selectors, adapters, hydration, and lifecycle.
+- [Reactivity internals](reactivity.md) — how tracking, batching, and snapshots work.
+- [Devtools](devtools.md) — event bus, inspectors, and Redux time travel.
+- [Architecture and packaging](architecture.md) — entry points, code splitting, and size budget.
 
 ## Development
 

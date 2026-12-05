@@ -2,6 +2,17 @@
 
 This document covers `createStore`, subscriptions, and the `persist` middleware.
 
+## Contents
+
+- [Creating a store](#creating-a-store)
+- [Updates and subscribers](#updates-and-subscribers)
+- [Persistence flow](#persistence-flow)
+- [Persist options](#persist-options)
+- [Hydration races and pending updates](#hydration-races-and-pending-updates)
+- [Storage adapters](#storage-adapters)
+- [Security and validation](#security-and-validation)
+- [Gotchas](#gotchas)
+
 ## Creating a store
 
 ```ts

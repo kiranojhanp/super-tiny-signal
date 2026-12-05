@@ -4,6 +4,18 @@ The runtime lives in `src/core/reactive`. It uses intrusive dependency edges
 and monotonic versions instead of allocating a fresh `Set` for every effect
 run. The public API stays intentionally small.
 
+## Contents
+
+- [Dependency tracking flow](#dependency-tracking-flow)
+- [Signals](#signals)
+- [Effects and the scheduler](#effects-and-the-scheduler)
+- [API shape: `.value` is canonical](#api-shape-value-is-canonical)
+- [Computed values](#computed-values)
+- [Async computed](#async-computed)
+- [Stores and batching boundary](#stores-and-batching-boundary)
+- [DOM bindings and cleanup](#dom-bindings-and-cleanup)
+- [Practical tips](#practical-tips)
+
 ## Dependency tracking flow
 
 ```mermaid
