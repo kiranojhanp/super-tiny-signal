@@ -11,33 +11,18 @@ Framework-agnostic TypeScript. Optional React, persistence, and devtools.
 [![types included](https://img.shields.io/badge/types-included-3178c6?style=flat)](https://www.npmjs.com/package/super-tiny-signal)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
 
-[Quick start](#quick-start) · [React](#react) · [Stores](#stores) · [Documentation](docs/README.md) · [Benchmarks](benchmarks/README.md)
+[Start with a signal](#start-with-a-signal) · [React](#use-it-in-react) · [Stores](#add-a-store) · [Documentation](docs/README.md) · [Benchmarks](benchmarks/README.md)
 
 </div>
 
 ---
 
-## Why this library?
-
-- **One graph, not two systems.** Signals, computed values, effects, and stores
-  share one runtime, so a signal from the root entry works directly with the
-  React hooks.
-- **Update only what changed.** Read a signal directly, or subscribe a component
-  to one store field with `useSignalValue(store.field)` so unrelated components
-  stay idle.
-- **A store without a second state model.** Add selectors, persistence,
-  hydration, SSR, and devtools to the same signal-backed fields.
-- **Install only the layers you use.** Core has no React dependency. Store,
-  persistence, DOM, hooks, React, and devtools are separate entry points.
-- **Numbers you can verify.** Bundle sizes come from the built package.
-  Benchmarks use each library's own API, publish the methodology, and report
-  ties as ties.
-- **No runtime dependencies.** ESM and CommonJS builds ship with per-condition
-  TypeScript declarations.
+A small, fast reactive state layer for TypeScript. Signals, computed values,
+effects, and stores share one graph. Start with one signal; add a store, React
+bindings, persistence, or devtools without changing the model. No runtime
+dependencies.
 
 ## Install
-
-Install the package from npm:
 
 ```bash
 npm install super-tiny-signal
@@ -49,12 +34,9 @@ Install React only if you use the adapter:
 npm install react react-dom
 ```
 
-Node.js 18+ and modern browsers are supported.
+Node.js 18+ and modern browsers.
 
-## Quick start
-
-Start with the canonical `.value` API. `computed()` derives a lazy, read-only
-value, and `effect()` reruns when a dependency changes.
+## Start with a signal
 
 ```ts
 import { signal, computed, effect } from "super-tiny-signal";
@@ -70,10 +52,10 @@ count.value = 1;
 stop();
 ```
 
-See [reactivity internals](docs/reactivity.md) for dependency tracking,
-batching, and disposal.
+`.value` is the canonical read/write API. `computed()` is lazy; `effect()`
+reruns when a dependency changes.
 
-## React
+## Use it in React
 
 ```tsx
 import { signal } from "super-tiny-signal";
@@ -93,20 +75,11 @@ function Counter() {
 }
 ```
 
-For a single store field, subscribe to the field signal directly. This is the
-fine-grained path and avoids whole-store selector fanout:
+For one store field, use `useSignalValue(store.count)` so only that component
+updates. Use `useStoreSelector` for derived slices and `Provider` for
+request-scoped stores. See the [React guide](docs/react.md).
 
-```tsx
-function Count() {
-  const count = useSignalValue(store.count);
-  return <span>{count}</span>;
-}
-```
-
-Use `useStoreSelector` for derived slices that combine fields, and `Provider`
-for request-scoped stores. See [React integration](docs/react.md).
-
-## Stores
+## Add a store
 
 ```ts
 import { createStore } from "super-tiny-signal";
@@ -118,146 +91,40 @@ const store = createStore((set, get) => ({
 
 store.increment();
 store.setState({ count: 10 });
-
-console.log(store.getState());        // { count: 10, increment }
-console.log(store.getInitialState()); // { count: 0, increment }
 ```
 
-Stores add selectors, persistence, hydration, SSR, and per-field subscriptions.
-See [Store and persistence](docs/store-and-persistence.md).
+Stores add selectors, persistence, hydration, SSR, and per-field subscriptions
+to the same signal graph. See [store and persistence](docs/store-and-persistence.md).
 
-## Async values
+## Why this library?
 
-`asyncComputed` tracks synchronous reads, cancels superseded runs through
-`AbortSignal`, and keeps the last successful value while a new run is pending.
-
-```ts
-import { asyncComputed, signal } from "super-tiny-signal";
-
-const userId = signal(1);
-
-const user = asyncComputed(async (signal) => {
-  const id = userId.value; // tracked before the first await
-  const response = await fetch(`/api/users/${id}`, { signal });
-  return response.json();
-});
-
-user.value;          // last successful value or initialValue
-user.pending.value;  // true while the latest run is in flight
-user.error.value;    // latest error, if any
-
-user.abort();        // cancel the current run
-user.refresh();      // start a fresh run
-```
-
-In React, `useAsyncComputed(fn, options?)` returns
-`{ value, pending, error, refresh }`. See [React async values](docs/react.md#async-values).
+- **One graph, not two systems.** Signals, computed values, effects, and stores
+  share one runtime, so a signal from the root entry works in React hooks.
+- **Update only what changed.** Read a signal directly, or subscribe a component
+  to one store field so unrelated components stay idle.
+- **Install only the layers you use.** Core has no React dependency; store,
+  persistence, DOM, hooks, React, and devtools are separate entries.
+- **No runtime dependencies.** ESM and CommonJS with per-condition types.
 
 ## Entry points
 
-The root entry re-exports the framework-agnostic API. Prefer a subpath when you
-only need one layer:
+Start with the root entry, or import only the layer you need: `core`, `store`,
+`persist`, `dom`, `hooks`, `react`, and `devtools`. See
+[architecture and packaging](docs/architecture.md).
 
-| Import | Contains |
-| --- | --- |
-| `super-tiny-signal` | Everything below except React and devtools |
-| `super-tiny-signal/core` | `signal`, `computed`, `asyncComputed`, `effect`, `batch`, `action`, `untracked`, equality helpers |
-| `super-tiny-signal/store` | `createStore` and store/persistence hook types |
-| `super-tiny-signal/persist` | `persist`, JSON and IndexedDB storage adapters |
-| `super-tiny-signal/dom` | `bindText`, `bindAttr`, `on` |
-| `super-tiny-signal/hooks` | Framework-agnostic `useState`, `useMemo`, `useEffect` |
-| `super-tiny-signal/react` | Optional React adapter |
-| `super-tiny-signal/devtools` | Optional devtools event bus, middleware, inspectors |
+## Numbers
 
-`import "super-tiny-signal/core"` pulls no store, persistence, DOM, React, or
-devtools code. CI verifies this with a consumer bundle for every entry.
-
-## Bundle size
-
-Measured from the built package with `bun run size`. Each row imports the
-entry’s primary API through a one-line consumer bundled with `Bun.build`,
-minified, with React external. Gzip is the compressed consumer bundle.
-
-| Import | Minified | Gzip |
-| --- | ---: | ---: |
-| `super-tiny-signal` | 11.30 kB | 3.99 kB |
-| `super-tiny-signal/core` | 11.30 kB | 3.99 kB |
-| `super-tiny-signal/store` | 14.41 kB | 5.25 kB |
-| `super-tiny-signal/persist` | 11.35 kB | 4.23 kB |
-| `super-tiny-signal/dom` | 5.27 kB | 2.21 kB |
-| `super-tiny-signal/hooks` | 8.96 kB | 3.26 kB |
-| `super-tiny-signal/react` | 10.57 kB | 3.90 kB |
-| `super-tiny-signal/devtools` | 12.21 kB | 4.53 kB |
-| Zustand vanilla (context) | 0.39 kB | 0.27 kB |
-| Preact Signals core (context) | 4.64 kB | 1.69 kB |
-
-The core is larger than Zustand’s minimal vanilla store and Preact Signals
-because it includes a versioned computed graph, synchronous effects, batching,
-and the listener/store path. The published tarball is about **72 kB packed /
-224 kB unpacked**; source maps are opt-in via `bun run build:debug`. A committed
-baseline fails CI if any entry grows more than 5%.
-
-## Performance highlights
-
-- **Signal I/O:** 1M writes + reads in **1.13 ms** vs Preact Signals
-  **6.17 ms**.
-- **Listener fanout:** 1,000 plain listeners ×100 writes in **0.67 ms** vs
-  Zustand **1.07 ms** and Preact Signals **4.29 ms**.
-- **Single listener:** 10,000 notifications in **1.03 ms** vs Preact Signals
-  **0.54 ms** and Zustand **0.63 ms**.
-- **Store writes:** 100k partial `setState` updates in **5.76 ms** vs Zustand
-  **7.35 ms**; 1M `getState` reads in **4.10 ms** vs Zustand **0.32 ms**.
-- **React selectors:** 1,000 components ×100 updates — coarse
-  `useStoreSelector` **47.44 ms** vs Zustand **45.88 ms**; fine-grained
-  `useSignalValue(store.field)` **26.77 ms** vs Legend-State **28.28 ms** and
-  Jotai **24.39 ms**.
-- **Computed graphs:** depth-100 chain ×2,000 in **4.65 ms** vs Preact Signals
-  **7.36 ms**, Jotai **236.55 ms**, and Legend-State **423.38 ms**.
-
-See [benchmark methodology and full results](benchmarks/README.md).
-
-## Examples
-
-- [`examples/react-vite`](examples/react-vite) — React + Vite, root signals, and
-  the React adapter.
-- [`examples/vanilla`](examples/vanilla) — Vite, DOM bindings, and no framework.
-
-```bash
-bun run examples:build
-bun run examples:typecheck
-```
+Core is **3.99 kB gzip**; `bun run size` prints every entry. In the native
+benchmark, 1M signal writes + reads take **1.13 ms**, and 1,000 listeners
+receiving 100 writes each take **0.67 ms**. See
+[methodology and full results](benchmarks/README.md).
 
 ## Documentation
 
-| Guide | Contents |
-| --- | --- |
-| [Documentation home](docs/README.md) | Start here, guides, recipes, project links |
-| [Getting started](docs/getting-started.md) | Installation, core API, stores, persistence |
-| [React integration](docs/react.md) | Hooks, Provider, selectors, async, SSR, Suspense |
-| [Store and persistence](docs/store-and-persistence.md) | Store lifecycle, subscriptions, adapters, hydration |
-| [Devtools](docs/devtools.md) | Event bus, middleware, inspectors, Redux DevTools |
-| [Reactivity internals](docs/reactivity.md) | Dependency tracking, versions, batching, disposal |
-| [Architecture and packaging](docs/architecture.md) | Module map, entry points, one runtime, size budget |
-| [TC39 signals position](docs/signals-proposal.md) | Proposal status and adapter policy |
-| [Advanced examples](docs/advanced-examples.md) | Async state, persisted settings, SSR, DOM, selectors |
-| [Benchmarks](benchmarks/README.md) | Methodology, complete results, and charts |
-| [Tests](tests/README.md) | Reliability, security, performance, React, package tests |
-
-## Development
-
-```bash
-bun install
-bun test
-bun run test:types
-bun run build
-bun run test:cross-entry
-bun run test:types:package
-bun run test:size
-bun run test:build
-bun run test:dist
-bun run bench
-bun run size
-```
+- [Documentation](docs/README.md) · [Getting started](docs/getting-started.md)
+- [React](docs/react.md) · [Stores and persistence](docs/store-and-persistence.md)
+- [Benchmarks](benchmarks/README.md) · [Tests](tests/README.md)
+- [Examples](examples) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Credits & license
 
