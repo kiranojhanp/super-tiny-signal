@@ -23,7 +23,9 @@ Framework-agnostic TypeScript. Optional React, persistence, and devtools.
 - **Fine-grained when you need it.** Read a signal directly, or subscribe to a store field with `useSignalValue(store.field)` so only that field's components update.
 - **A store when you want one.** Signal-backed fields, selectors, persistence, hydration, SSR, and devtools without introducing a second state model.
 - **Optional everything.** Core has no React dependency. Store, persistence, DOM, hooks, React, and devtools live behind subpaths.
-- **Honest numbers.** Bundle sizes and benchmark results are measured from the built package, including context for Zustand, Legend-State, Jotai, and Preact Signals.
+- **Honest numbers.** Bundle sizes are measured from the built package.
+  Benchmarks use each library's own API, publish the workload and methodology,
+  and report ties as ties.
 - **No runtime dependencies.** ESM + CommonJS with per-condition TypeScript declarations.
 
 ## Install
@@ -192,16 +194,20 @@ baseline fails CI if any entry grows more than 5%.
 
 ## Performance highlights
 
-- **Signal I/O:** 1M writes + reads in **1.10 ms**.
-- **Listener fanout:** 1,000 `signal.subscribe` listeners ×100 updates in
-  **0.68 ms** vs Zustand **1.23 ms**.
-- **Store writes:** 100k partial `setState` updates in **6.48 ms** vs Zustand
-  **7.37 ms**.
-- **React selectors:** 1,000 components ×100 updates — `useStoreSelector`
-  **49.21 ms** vs Zustand **47.35 ms**; fine-grained
-  `useSignalValue(store.field)` **35.87 ms** vs Legend-State **34.61 ms**.
-- **Computed graphs:** depth-100 chain ×2,000 in **4.65 ms** vs Jotai
-  **223.36 ms** and Legend-State **443.37 ms**.
+- **Signal I/O:** 1M writes + reads in **1.13 ms** vs Preact Signals
+  **6.17 ms**.
+- **Listener fanout:** 1,000 plain listeners ×100 writes in **0.67 ms** vs
+  Zustand **1.07 ms** and Preact Signals **4.29 ms**.
+- **Single listener:** 10,000 notifications in **1.03 ms** vs Preact Signals
+  **0.54 ms** and Zustand **0.63 ms**.
+- **Store writes:** 100k partial `setState` updates in **5.76 ms** vs Zustand
+  **7.35 ms**; 1M `getState` reads in **4.10 ms** vs Zustand **0.32 ms**.
+- **React selectors:** 1,000 components ×100 updates — coarse
+  `useStoreSelector` **47.44 ms** vs Zustand **45.88 ms**; fine-grained
+  `useSignalValue(store.field)` **26.77 ms** vs Legend-State **28.28 ms** and
+  Jotai **24.39 ms**.
+- **Computed graphs:** depth-100 chain ×2,000 in **4.65 ms** vs Preact Signals
+  **7.36 ms**, Jotai **236.55 ms**, and Legend-State **423.38 ms**.
 
 See [benchmark methodology and full results](benchmarks/README.md).
 

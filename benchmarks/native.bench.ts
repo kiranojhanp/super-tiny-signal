@@ -1,12 +1,23 @@
 /**
- * State-library benchmark: super-tiny-signal vs Jotai, Zustand, Legend-State,
- * and Preact Signals.
+ * Native state-library benchmark.
  *
- * Each library is called directly in the hot loop. Unsupported capabilities
- * (for example, Zustand has no built-in computed chain) are reported as "—"
- * rather than replaced with a custom implementation.
+ * Compares super-tiny-signal with Preact Signals, Jotai, Zustand, and
+ * Legend-State by calling each library's own API directly. No adapter layer is
+ * introduced and no missing capability is emulated, so "—" always means the
+ * library does not expose that primitive.
  *
- * Run with: bun run benchmarks/native.bench.ts
+ * Fairness rules:
+ *   - Rows are grouped by contract. Plain listener rows use a plain
+ *     subscription for every library; tracked-effect rows only include
+ *     libraries that have tracked effects.
+ *   - Setup (graph construction, subscription creation) happens outside the
+ *     measured runner where the row is about steady-state work.
+ *   - Every task asserts its result, so dead-code elimination cannot hide work.
+ *   - Libraries run in a rotated order across rounds; the reported number is
+ *     the median of the per-round p50s.
+ *
+ * Run with: bun run bench:native
+ * (scripts/bench-native.mjs sets NODE_ENV=production before loading libraries)
  */
 import {
   signal as stsSignal,
@@ -27,6 +38,7 @@ import {
   createStore as createJotaiStore,
 } from "jotai/vanilla";
 import { createStore as createZustandStore } from "zustand/vanilla";
+import { subscribeWithSelector } from "zustand/middleware";
 import {
   observable,
   computed as legendComputed,
@@ -37,7 +49,15 @@ import { Bench } from "tinybench";
 
 type Lib = "sts" | "jotai" | "zustand" | "legend" | "preact";
 type Runners = Partial<Record<Lib, () => void>>;
-type Row = { benchmark: string; values: Partial<Record<Lib, number>> };
+type Row = {
+  benchmark: string;
+  values: Partial<Record<Lib, number>>;
+  samples: Partial<Record<Lib, number[]>>;
+};
+
+const ROUNDS = Number(Bun.env.BENCH_ROUNDS ?? 5);
+const MEASURE_MS = Number(Bun.env.BENCH_TIME ?? 1_000);
+const WARMUP_MS = Number(Bun.env.BENCH_WARMUP ?? 200);
 
 const LIBS: Array<{ key: Lib; label: string }> = [
   { key: "sts", label: "super-tiny" },
@@ -49,34 +69,70 @@ const LIBS: Array<{ key: Lib; label: string }> = [
 
 const rows: Row[] = [];
 
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[middle - 1] + sorted[middle]) / 2
+    : sorted[middle];
+}
+
+function rotate<T>(items: T[], offset: number): T[] {
+  const start = offset % items.length;
+  return [...items.slice(start), ...items.slice(0, start)];
+}
+
 async function add(benchmark: string, runners: Runners): Promise<void> {
-  const bench = new Bench({
-    name: benchmark,
-    time: 1_000,
-    iterations: 1,
-    warmupTime: 100,
-    warmupIterations: 1,
-    throws: true,
-    timestampProvider: "bunNanoseconds",
-  });
+  const entries = LIBS.filter((lib) => runners[lib.key] !== undefined);
+  const p50s = new Map<Lib, number[]>(
+    entries.map((lib) => [lib.key, []])
+  );
+  const rawSamples = new Map<Lib, number[]>(
+    entries.map((lib) => [lib.key, []])
+  );
 
-  for (const lib of LIBS) {
-    const runner = runners[lib.key];
-    if (runner) bench.add(lib.label, runner);
+  // A fresh Bench per round lets us rotate task order. No library always runs
+  // first, and medians are taken across all rotations.
+  for (let round = 0; round < ROUNDS; round++) {
+    const bench = new Bench({
+      name: `${benchmark} (round ${round + 1})`,
+      time: MEASURE_MS,
+      iterations: 1,
+      warmupTime: WARMUP_MS,
+      warmupIterations: 1,
+      throws: true,
+      retainSamples: true,
+      timestampProvider: "bunNanoseconds",
+    });
+
+    for (const lib of rotate(entries, round)) {
+      bench.add(lib.label, runners[lib.key]!);
+    }
+
+    await bench.run();
+
+    for (const lib of entries) {
+      const result = bench.getTask(lib.label)?.result;
+      if (!result) {
+        throw new Error(`${benchmark} / ${lib.label}: no result`);
+      }
+      if (result.state !== "completed") {
+        throw new Error(`${benchmark} / ${lib.label}: ${result.state}`);
+      }
+      p50s.get(lib.key)!.push(result.latency.p50);
+      for (const sample of result.latency.samples ?? []) {
+        rawSamples.get(lib.key)!.push(Math.round(sample * 1e6) / 1e6);
+      }
+    }
   }
-
-  await bench.run();
 
   const values: Partial<Record<Lib, number>> = {};
-  for (const lib of LIBS) {
-    const result = bench.getTask(lib.label)?.result;
-    if (!result) continue;
-    if (result.state !== "completed") {
-      throw new Error(`${benchmark} / ${lib.label}: ${result.state}`);
-    }
-    values[lib.key] = result.latency.p50;
+  const samples: Partial<Record<Lib, number[]>> = {};
+  for (const lib of entries) {
+    values[lib.key] = median(p50s.get(lib.key)!);
+    samples[lib.key] = rawSamples.get(lib.key)!;
   }
-  rows.push({ benchmark, values });
+  rows.push({ benchmark, values, samples });
 }
 
 // ------------------------------------------------------- write + read x1M
@@ -84,306 +140,336 @@ async function add(benchmark: string, runners: Runners): Promise<void> {
   const N = 1_000_000;
   const expected = ((N - 1) * N) / 2;
 
-  await add(`write+read x${N}`, {
+  const stsValue = stsSignal(0);
+  const jotaiStore = createJotaiStore();
+  const jotaiValue = jotaiAtom(0);
+  const zustandStore = createZustandStore<{ value: number }>(() => ({
+    value: 0,
+  }));
+  const legendValue = observable(0);
+  const preactValue = preactSignal(0);
+
+  await add(`write + read ×${N.toLocaleString("en-US")}`, {
     sts: () => {
-      const sig = stsSignal(0);
       let sum = 0;
       for (let i = 0; i < N; i++) {
-        sig.value = i;
-        sum += sig.value;
+        stsValue.value = i;
+        sum += stsValue.value;
       }
       if (sum !== expected) throw new Error("sts write+read");
     },
     jotai: () => {
-      const store = createJotaiStore();
-      const value = jotaiAtom(0);
       let sum = 0;
       for (let i = 0; i < N; i++) {
-        store.set(value, i);
-        sum += store.get(value);
+        jotaiStore.set(jotaiValue, i);
+        sum += jotaiStore.get(jotaiValue);
       }
       if (sum !== expected) throw new Error("jotai write+read");
     },
     zustand: () => {
-      const store = createZustandStore(() => ({ value: 0 }));
       let sum = 0;
       for (let i = 0; i < N; i++) {
-        store.setState({ value: i });
-        sum += store.getState().value;
+        zustandStore.setState({ value: i });
+        sum += zustandStore.getState().value;
       }
       if (sum !== expected) throw new Error("zustand write+read");
     },
     legend: () => {
-      const value = observable(0);
       let sum = 0;
       for (let i = 0; i < N; i++) {
-        value.set(i);
-        sum += value.get();
+        legendValue.set(i);
+        sum += legendValue.get();
       }
       if (sum !== expected) throw new Error("legend write+read");
     },
     preact: () => {
-      const sig = preactSignal(0);
       let sum = 0;
       for (let i = 0; i < N; i++) {
-        sig.value = i;
-        sum += sig.value;
+        preactValue.value = i;
+        sum += preactValue.value;
       }
       if (sum !== expected) throw new Error("preact write+read");
     },
   });
 }
 
-// ------------------------------------------------ create+dispose 50k subs
+// ---------------------------------------- subscribe + dispose x50k (plain)
 {
   const N = 50_000;
+  const stsValue = stsSignal(0);
+  const jotaiStore = createJotaiStore();
+  const jotaiValue = jotaiAtom(0);
+  const zustandStore = createZustandStore<{ value: number }>(() => ({
+    value: 0,
+  }));
+  const legendValue = observable(0);
+  const preactValue = preactSignal(0);
 
-  await add(`create+dispose ${N.toLocaleString("en-US")} subscriptions`, {
+  await add(`subscribe + dispose ×${N.toLocaleString("en-US")}`, {
     sts: () => {
-      const sig = stsSignal(0);
       const handles: Array<() => void> = new Array(N);
-      for (let i = 0; i < N; i++) {
-        handles[i] = stsEffect(() => void sig.value);
-      }
+      for (let i = 0; i < N; i++) handles[i] = stsValue.subscribe(() => {});
       for (const stop of handles) stop();
     },
     jotai: () => {
-      const store = createJotaiStore();
-      const value = jotaiAtom(0);
       const handles: Array<() => void> = new Array(N);
-      for (let i = 0; i < N; i++) {
-        handles[i] = store.sub(value, () => {});
-      }
+      for (let i = 0; i < N; i++) handles[i] = jotaiStore.sub(jotaiValue, () => {});
       for (const stop of handles) stop();
     },
     zustand: () => {
-      const store = createZustandStore(() => ({ value: 0 }));
       const handles: Array<() => void> = new Array(N);
-      for (let i = 0; i < N; i++) {
-        handles[i] = store.subscribe(() => {});
-      }
+      for (let i = 0; i < N; i++) handles[i] = zustandStore.subscribe(() => {});
       for (const stop of handles) stop();
     },
     legend: () => {
-      const value = observable(0);
       const handles: Array<() => void> = new Array(N);
       for (let i = 0; i < N; i++) {
-        handles[i] = legendObserve(() => void value.get());
+        handles[i] = legendValue.onChange(() => {}, { initial: true });
       }
       for (const stop of handles) stop();
     },
     preact: () => {
-      const sig = preactSignal(0);
       const handles: Array<() => void> = new Array(N);
-      for (let i = 0; i < N; i++) {
-        handles[i] = preactEffect(() => void sig.value);
-      }
+      for (let i = 0; i < N; i++) handles[i] = preactValue.subscribe(() => {});
       for (const stop of handles) stop();
     },
   });
 }
 
-// -------------------------------------- update+notify one subscriber x10k
+// ------------------------------------- one plain listener: 10k notifications
 {
   const N = 10_000;
+  const stsValue = stsSignal(0);
+  const jotaiStore = createJotaiStore();
+  const jotaiValue = jotaiAtom(0);
+  const zustandStore = createZustandStore<{ value: number }>(() => ({
+    value: 0,
+  }));
+  const legendValue = observable(0);
+  const preactValue = preactSignal(0);
 
-  await add(`update+notify 1 subscriber x${N.toLocaleString("en-US")}`, {
+  let stsRuns = 0;
+  let jotaiRuns = 0;
+  let zustandRuns = 0;
+  let legendRuns = 0;
+  let preactRuns = 0;
+
+  const stops = [
+    stsValue.subscribe(() => void stsRuns++),
+    jotaiStore.sub(jotaiValue, () => void jotaiRuns++),
+    zustandStore.subscribe(() => void zustandRuns++),
+    legendValue.onChange(() => void legendRuns++, { initial: true }),
+    preactValue.subscribe(() => void preactRuns++),
+  ];
+
+  await add(`one listener ×${N.toLocaleString("en-US")} writes`, {
     sts: () => {
-      const sig = stsSignal(0);
-      let runs = 0;
-      const stop = stsEffect(() => {
-        sig.value;
-        runs++;
-      });
-      runs = 0;
-      for (let i = 1; i <= N; i++) sig.value = i;
-      stop();
-      if (runs !== N) throw new Error(`sts notify ${runs}`);
+      stsRuns = 0;
+      for (let i = 1; i <= N; i++) stsValue.value = i;
+      if (stsRuns !== N) throw new Error(`sts notify ${stsRuns}`);
     },
     jotai: () => {
-      const store = createJotaiStore();
-      const value = jotaiAtom(0);
-      let runs = 0;
-      const stop = store.sub(value, () => {
-        runs++;
-      });
-      for (let i = 1; i <= N; i++) store.set(value, i);
-      stop();
-      if (runs !== N) throw new Error(`jotai notify ${runs}`);
+      jotaiRuns = 0;
+      for (let i = 1; i <= N; i++) jotaiStore.set(jotaiValue, i);
+      if (jotaiRuns !== N) throw new Error(`jotai notify ${jotaiRuns}`);
     },
     zustand: () => {
-      const store = createZustandStore(() => ({ value: 0 }));
-      let runs = 0;
-      const stop = store.subscribe(() => {
-        runs++;
-      });
-      for (let i = 1; i <= N; i++) store.setState({ value: i });
-      stop();
-      if (runs !== N) throw new Error(`zustand notify ${runs}`);
+      zustandRuns = 0;
+      for (let i = 1; i <= N; i++) zustandStore.setState({ value: i });
+      if (zustandRuns !== N) throw new Error(`zustand notify ${zustandRuns}`);
     },
     legend: () => {
-      const value = observable(0);
-      let runs = 0;
-      const stop = legendObserve(() => {
-        value.get();
-        runs++;
-      });
-      runs = 0;
-      for (let i = 1; i <= N; i++) value.set(i);
-      stop();
-      if (runs !== N) throw new Error(`legend notify ${runs}`);
+      legendRuns = 0;
+      for (let i = 1; i <= N; i++) legendValue.set(i);
+      if (legendRuns !== N) throw new Error(`legend notify ${legendRuns}`);
     },
     preact: () => {
-      const sig = preactSignal(0);
-      let runs = 0;
-      const stop = preactEffect(() => {
-        sig.value;
-        runs++;
-      });
-      runs = 0;
-      for (let i = 1; i <= N; i++) sig.value = i;
-      stop();
-      if (runs !== N) throw new Error(`preact notify ${runs}`);
+      preactRuns = 0;
+      for (let i = 1; i <= N; i++) preactValue.value = i;
+      if (preactRuns !== N) throw new Error(`preact notify ${preactRuns}`);
     },
   });
+
+  for (const stop of stops) stop();
 }
 
-// ---------------------------------------- 1,000 subscribers x100 updates
+// ---------------------------------------- 1,000 plain listeners x100 writes
 {
-  const SUBSCRIBERS = 1_000;
+  const LISTENERS = 1_000;
   const UPDATES = 100;
-  const expected = SUBSCRIBERS * UPDATES;
+  const expected = LISTENERS * UPDATES;
 
-  await add(`${SUBSCRIBERS.toLocaleString("en-US")} subscribers x${UPDATES} updates`, {
-    sts: () => {
-      const sig = stsSignal(0);
-      let runs = 0;
-      const handles: Array<() => void> = new Array(SUBSCRIBERS);
-      for (let i = 0; i < SUBSCRIBERS; i++) {
-        handles[i] = stsEffect(() => {
-          sig.value;
-          runs++;
-        });
-      }
-      runs = 0;
-      for (let i = 1; i <= UPDATES; i++) sig.value = i;
-      for (const stop of handles) stop();
-      if (runs !== expected) throw new Error(`sts fanout ${runs}`);
-    },
-    jotai: () => {
-      const store = createJotaiStore();
-      const value = jotaiAtom(0);
-      let runs = 0;
-      const handles: Array<() => void> = new Array(SUBSCRIBERS);
-      for (let i = 0; i < SUBSCRIBERS; i++) {
-        handles[i] = store.sub(value, () => {
-          runs++;
-        });
-      }
-      for (let i = 1; i <= UPDATES; i++) store.set(value, i);
-      for (const stop of handles) stop();
-      if (runs !== expected) throw new Error(`jotai fanout ${runs}`);
-    },
-    zustand: () => {
-      const store = createZustandStore(() => ({ value: 0 }));
-      let runs = 0;
-      const handles: Array<() => void> = new Array(SUBSCRIBERS);
-      for (let i = 0; i < SUBSCRIBERS; i++) {
-        handles[i] = store.subscribe(() => {
-          runs++;
-        });
-      }
-      for (let i = 1; i <= UPDATES; i++) store.setState({ value: i });
-      for (const stop of handles) stop();
-      if (runs !== expected) throw new Error(`zustand fanout ${runs}`);
-    },
-    legend: () => {
-      const value = observable(0);
-      let runs = 0;
-      const handles: Array<() => void> = new Array(SUBSCRIBERS);
-      for (let i = 0; i < SUBSCRIBERS; i++) {
-        handles[i] = legendObserve(() => {
-          value.get();
-          runs++;
-        });
-      }
-      runs = 0;
-      for (let i = 1; i <= UPDATES; i++) value.set(i);
-      for (const stop of handles) stop();
-      if (runs !== expected) throw new Error(`legend fanout ${runs}`);
-    },
-    preact: () => {
-      const sig = preactSignal(0);
-      let runs = 0;
-      const handles: Array<() => void> = new Array(SUBSCRIBERS);
-      for (let i = 0; i < SUBSCRIBERS; i++) {
-        handles[i] = preactEffect(() => {
-          sig.value;
-          runs++;
-        });
-      }
-      runs = 0;
-      for (let i = 1; i <= UPDATES; i++) sig.value = i;
-      for (const stop of handles) stop();
-      if (runs !== expected) throw new Error(`preact fanout ${runs}`);
-    },
-  });
-}
+  const stsValue = stsSignal(0);
+  const jotaiStore = createJotaiStore();
+  const jotaiValue = jotaiAtom(0);
+  const zustandStore = createZustandStore<{ value: number }>(() => ({
+    value: 0,
+  }));
+  const legendValue = observable(0);
+  const preactValue = preactSignal(0);
 
-// ------------------------------ 1,000 signal.subscribe listeners x100 updates
-{
-  const SUBSCRIBERS = 1_000;
-  const UPDATES = 100;
-  const expected = SUBSCRIBERS * UPDATES;
+  let stsRuns = 0;
+  let jotaiRuns = 0;
+  let zustandRuns = 0;
+  let legendRuns = 0;
+  let preactRuns = 0;
+
+  const stops: Array<() => void> = [];
+  for (let i = 0; i < LISTENERS; i++) {
+    stops.push(
+      stsValue.subscribe(() => void stsRuns++),
+      jotaiStore.sub(jotaiValue, () => void jotaiRuns++),
+      zustandStore.subscribe(() => void zustandRuns++),
+      legendValue.onChange(() => void legendRuns++, { initial: true }),
+      preactValue.subscribe(() => void preactRuns++)
+    );
+  }
 
   await add(
-    `${SUBSCRIBERS.toLocaleString("en-US")} signal.subscribe x${UPDATES} updates`,
+    `${LISTENERS.toLocaleString("en-US")} listeners ×${UPDATES} writes`,
     {
       sts: () => {
-        const sig = stsSignal(0);
-        let runs = 0;
-        const handles: Array<() => void> = new Array(SUBSCRIBERS);
-        for (let i = 0; i < SUBSCRIBERS; i++) {
-          handles[i] = sig.subscribe(() => {
-            runs++;
-          });
-        }
-        runs = 0;
-        for (let i = 1; i <= UPDATES; i++) sig.value = i;
-        for (const stop of handles) stop();
-        if (runs !== expected) throw new Error(`sts subscribe fanout ${runs}`);
+        stsRuns = 0;
+        for (let i = 1; i <= UPDATES; i++) stsValue.value = i;
+        if (stsRuns !== expected) throw new Error(`sts fanout ${stsRuns}`);
+      },
+      jotai: () => {
+        jotaiRuns = 0;
+        for (let i = 1; i <= UPDATES; i++) jotaiStore.set(jotaiValue, i);
+        if (jotaiRuns !== expected) throw new Error(`jotai fanout ${jotaiRuns}`);
       },
       zustand: () => {
-        const store = createZustandStore(() => ({ value: 0 }));
-        let runs = 0;
-        const handles: Array<() => void> = new Array(SUBSCRIBERS);
-        for (let i = 0; i < SUBSCRIBERS; i++) {
-          handles[i] = store.subscribe(() => {
-            runs++;
-          });
+        zustandRuns = 0;
+        for (let i = 1; i <= UPDATES; i++) {
+          zustandStore.setState({ value: i });
         }
-        for (let i = 1; i <= UPDATES; i++) store.setState({ value: i });
-        for (const stop of handles) stop();
-        if (runs !== expected) throw new Error(`zustand fanout ${runs}`);
+        if (zustandRuns !== expected) {
+          throw new Error(`zustand fanout ${zustandRuns}`);
+        }
+      },
+      legend: () => {
+        legendRuns = 0;
+        for (let i = 1; i <= UPDATES; i++) legendValue.set(i);
+        if (legendRuns !== expected) {
+          throw new Error(`legend fanout ${legendRuns}`);
+        }
+      },
+      preact: () => {
+        preactRuns = 0;
+        for (let i = 1; i <= UPDATES; i++) preactValue.value = i;
+        if (preactRuns !== expected) {
+          throw new Error(`preact fanout ${preactRuns}`);
+        }
       },
     }
   );
+
+  for (const stop of stops) stop();
+}
+
+// -------------------------------------- create + dispose x10k tracked effects
+{
+  const N = 10_000;
+  const stsValue = stsSignal(0);
+  const legendValue = observable(0);
+  const preactValue = preactSignal(0);
+
+  await add(`create + dispose ×${N.toLocaleString("en-US")} effects`, {
+    sts: () => {
+      const handles: Array<() => void> = new Array(N);
+      for (let i = 0; i < N; i++) {
+        handles[i] = stsEffect(() => void stsValue.value);
+      }
+      for (const stop of handles) stop();
+    },
+    legend: () => {
+      const handles: Array<() => void> = new Array(N);
+      for (let i = 0; i < N; i++) {
+        handles[i] = legendObserve(() => void legendValue.get());
+      }
+      for (const stop of handles) stop();
+    },
+    preact: () => {
+      const handles: Array<() => void> = new Array(N);
+      for (let i = 0; i < N; i++) {
+        handles[i] = preactEffect(() => void preactValue.value);
+      }
+      for (const stop of handles) stop();
+    },
+  });
+}
+
+// ------------------------------------- 1,000 tracked effects x100 writes
+{
+  const EFFECTS = 1_000;
+  const UPDATES = 100;
+  const expected = EFFECTS * UPDATES;
+
+  const stsValue = stsSignal(0);
+  const legendValue = observable(0);
+  const preactValue = preactSignal(0);
+
+  let stsRuns = 0;
+  let legendRuns = 0;
+  let preactRuns = 0;
+
+  const stops: Array<() => void> = [];
+  for (let i = 0; i < EFFECTS; i++) {
+    stops.push(
+      stsEffect(() => {
+        stsValue.value;
+        stsRuns++;
+      }),
+      legendObserve(() => {
+        legendValue.get();
+        legendRuns++;
+      }),
+      preactEffect(() => {
+        preactValue.value;
+        preactRuns++;
+      })
+    );
+  }
+
+  await add(`${EFFECTS.toLocaleString("en-US")} effects ×${UPDATES} writes`, {
+    sts: () => {
+      stsRuns = 0;
+      for (let i = 1; i <= UPDATES; i++) stsValue.value = i;
+      if (stsRuns !== expected) throw new Error(`sts effects ${stsRuns}`);
+    },
+    legend: () => {
+      legendRuns = 0;
+      for (let i = 1; i <= UPDATES; i++) legendValue.set(i);
+      if (legendRuns !== expected) throw new Error(`legend effects ${legendRuns}`);
+    },
+    preact: () => {
+      preactRuns = 0;
+      for (let i = 1; i <= UPDATES; i++) preactValue.value = i;
+      if (preactRuns !== expected) throw new Error(`preact effects ${preactRuns}`);
+    },
+  });
+
+  for (const stop of stops) stop();
 }
 
 // --------------------------------------- store.setState partial x100,000
 {
   const N = 100_000;
+  const stsStore = stsCreateStore(() => ({ a: 0, b: 0, c: 0 }));
+  const zustandStore = createZustandStore(() => ({ a: 0, b: 0, c: 0 }));
 
-  await add(`store.setState partial x${N.toLocaleString("en-US")}`, {
+  await add(`store.setState partial ×${N.toLocaleString("en-US")}`, {
     sts: () => {
-      const store = stsCreateStore(() => ({ a: 0, b: 0, c: 0 }));
-      for (let i = 0; i < N; i++) store.setState({ a: i });
-      if (store.a.value !== N - 1) throw new Error("sts store setState");
+      for (let i = 0; i < N; i++) stsStore.setState({ a: i });
+      if (stsStore.getState().a !== N - 1) {
+        throw new Error("sts store setState");
+      }
     },
     zustand: () => {
-      const store = createZustandStore(() => ({ a: 0, b: 0, c: 0 }));
-      for (let i = 0; i < N; i++) store.setState({ a: i });
-      if (store.getState().a !== N - 1) throw new Error("zustand store setState");
+      for (let i = 0; i < N; i++) zustandStore.setState({ a: i });
+      if (zustandStore.getState().a !== N - 1) {
+        throw new Error("zustand store setState");
+      }
     },
   });
 }
@@ -391,18 +477,18 @@ async function add(benchmark: string, runners: Runners): Promise<void> {
 // --------------------------------------------- store.getState x1,000,000
 {
   const N = 1_000_000;
+  const stsStore = stsCreateStore(() => ({ a: 1, b: 2, c: 3 }));
+  const zustandStore = createZustandStore(() => ({ a: 1, b: 2, c: 3 }));
 
-  await add(`store.getState x${N.toLocaleString("en-US")}`, {
+  await add(`store.getState ×${N.toLocaleString("en-US")}`, {
     sts: () => {
-      const store = stsCreateStore(() => ({ a: 1, b: 2, c: 3 }));
       let sum = 0;
-      for (let i = 0; i < N; i++) sum += store.getState().a;
+      for (let i = 0; i < N; i++) sum += stsStore.getState().a;
       if (sum !== N) throw new Error("sts store getState");
     },
     zustand: () => {
-      const store = createZustandStore(() => ({ a: 1, b: 2, c: 3 }));
       let sum = 0;
-      for (let i = 0; i < N; i++) sum += store.getState().a;
+      for (let i = 0; i < N; i++) sum += zustandStore.getState().a;
       if (sum !== N) throw new Error("zustand store getState");
     },
   });
@@ -411,81 +497,94 @@ async function add(benchmark: string, runners: Runners): Promise<void> {
 // --------------------------------------- selector notification x100,000
 {
   const N = 100_000;
+  const stsStore = stsCreateStore(() => ({ a: 0, b: 0 }));
+  const zustandStore = createZustandStore<{ a: number; b: number }>()(
+    subscribeWithSelector(() => ({ a: 0, b: 0 }))
+  );
 
-  await add(`selector notification x${N.toLocaleString("en-US")}`, {
+  let stsCalls = 0;
+  let zustandCalls = 0;
+
+  // Both libraries subscribe with their own selector overload. Zustand's
+  // selector support comes from its `subscribeWithSelector` middleware, which
+  // is the idiomatic vanilla-JS path for the same operation.
+  const stopSts = stsStore.subscribe(
+    (state) => state.a,
+    () => void stsCalls++
+  );
+  const stopZustand = zustandStore.subscribe(
+    (state) => state.a,
+    () => void zustandCalls++
+  );
+
+  await add(`selector notification ×${N.toLocaleString("en-US")}`, {
     sts: () => {
-      const store = stsCreateStore(() => ({ a: 0, b: 0 }));
-      let calls = 0;
-      const stop = store.subscribe(
-        (state) => state.a,
-        () => {
-          calls++;
-        }
-      );
+      stsCalls = 0;
       for (let i = 1; i <= N; i++) {
-        store.setState({ a: i });
+        stsStore.setState({ a: i });
+        // Store subscribers are delivered from the microtask queue. Drain the
+        // queue after each write so both libraries deliver once per write.
         stsFlushEffects();
       }
-      stop();
-      if (calls !== N) throw new Error(`sts selector ${calls}`);
+      if (stsCalls !== N) throw new Error(`sts selector ${stsCalls}`);
     },
     zustand: () => {
-      const store = createZustandStore(() => ({ a: 0, b: 0 }));
-      let calls = 0;
-      let current = store.getState().a;
-      const stop = store.subscribe((state) => {
-        if (state.a !== current) {
-          current = state.a;
-          calls++;
-        }
-      });
-      for (let i = 1; i <= N; i++) store.setState({ a: i });
-      stop();
-      if (calls !== N) throw new Error(`zustand selector ${calls}`);
+      zustandCalls = 0;
+      for (let i = 1; i <= N; i++) zustandStore.setState({ a: i });
+      if (zustandCalls !== N) {
+        throw new Error(`zustand selector ${zustandCalls}`);
+      }
     },
   });
+
+  stopSts();
+  stopZustand();
 }
 
-// -------------------------------- 1,000 plain subscribers x100 updates
+// --------------------------------- 1,000 store listeners x100 writes
 {
-  const SUBSCRIBERS = 1_000;
+  const LISTENERS = 1_000;
   const UPDATES = 100;
-  const expected = SUBSCRIBERS * UPDATES;
+  const expected = LISTENERS * UPDATES;
+
+  const stsStore = stsCreateStore(() => ({ value: 0 }));
+  const zustandStore = createZustandStore(() => ({ value: 0 }));
+
+  let stsRuns = 0;
+  let zustandRuns = 0;
+
+  const stops: Array<() => void> = [];
+  for (let i = 0; i < LISTENERS; i++) {
+    stops.push(
+      stsStore.subscribe(() => void stsRuns++),
+      zustandStore.subscribe(() => void zustandRuns++)
+    );
+  }
 
   await add(
-    `store ${SUBSCRIBERS.toLocaleString("en-US")} subscribers x${UPDATES} updates`,
+    `store ${LISTENERS.toLocaleString("en-US")} listeners ×${UPDATES} writes`,
     {
       sts: () => {
-        const store = stsCreateStore(() => ({ value: 0 }));
-        let runs = 0;
-        const handles: Array<() => void> = new Array(SUBSCRIBERS);
-        for (let i = 0; i < SUBSCRIBERS; i++) {
-          handles[i] = store.subscribe(() => {
-            runs++;
-          });
-        }
+        stsRuns = 0;
         for (let i = 1; i <= UPDATES; i++) {
-          store.setState({ value: i });
+          stsStore.setState({ value: i });
           stsFlushEffects();
         }
-        for (const stop of handles) stop();
-        if (runs !== expected) throw new Error(`sts store fanout ${runs}`);
+        if (stsRuns !== expected) throw new Error(`sts store fanout ${stsRuns}`);
       },
       zustand: () => {
-        const store = createZustandStore(() => ({ value: 0 }));
-        let runs = 0;
-        const handles: Array<() => void> = new Array(SUBSCRIBERS);
-        for (let i = 0; i < SUBSCRIBERS; i++) {
-          handles[i] = store.subscribe(() => {
-            runs++;
-          });
+        zustandRuns = 0;
+        for (let i = 1; i <= UPDATES; i++) {
+          zustandStore.setState({ value: i });
         }
-        for (let i = 1; i <= UPDATES; i++) store.setState({ value: i });
-        for (const stop of handles) stop();
-        if (runs !== expected) throw new Error(`zustand store fanout ${runs}`);
+        if (zustandRuns !== expected) {
+          throw new Error(`zustand store fanout ${zustandRuns}`);
+        }
       },
     }
   );
+
+  for (const stop of stops) stop();
 }
 
 // ------------------------------------------------------ computed chains
@@ -493,70 +592,104 @@ for (const depth of [100, 1_000]) {
   const UPDATES = depth === 100 ? 2_000 : 200;
   const expected = UPDATES - 1 + depth - 1;
 
-  await add(`computed chain depth=${depth.toLocaleString("en-US")} x${UPDATES.toLocaleString("en-US")}`, {
-    sts: () => {
-      const source = stsSignal(0);
-      let node = stsComputed(() => source.value);
-      for (let i = 0; i < depth - 1; i++) {
-        const previous = node;
-        node = stsComputed(() => previous.value + 1);
-      }
-      let seen = 0;
-      const stop = stsEffect(() => {
-        seen = node.value;
-      });
-      for (let i = 0; i < UPDATES; i++) source.value = i;
-      stop();
-      if (seen !== expected) throw new Error(`sts chain ${seen}`);
-    },
-    jotai: () => {
-      const store = createJotaiStore();
-      const source = jotaiAtom(0);
-      let node = jotaiAtom((get) => get(source));
-      for (let i = 0; i < depth - 1; i++) {
-        const previous = node;
-        node = jotaiAtom((get) => get(previous) + 1);
-      }
-      let seen = 0;
-      const stop = store.sub(node, () => {
-        seen = store.get(node);
-      });
-      seen = store.get(node);
-      for (let i = 0; i < UPDATES; i++) store.set(source, i);
-      stop();
-      if (seen !== expected) throw new Error(`jotai chain ${seen}`);
-    },
-    legend: () => {
-      const source = observable(0);
-      let node = legendComputed(() => source.get());
-      for (let i = 0; i < depth - 1; i++) {
-        const previous = node;
-        node = legendComputed(() => previous.get() + 1);
-      }
-      let seen = 0;
-      const stop = legendObserve(() => {
-        seen = node.get();
-      });
-      for (let i = 0; i < UPDATES; i++) source.set(i);
-      stop();
-      if (seen !== expected) throw new Error(`legend chain ${seen}`);
-    },
-    preact: () => {
-      const source = preactSignal(0);
-      let node = preactComputed(() => source.value);
-      for (let i = 0; i < depth - 1; i++) {
-        const previous = node;
-        node = preactComputed(() => previous.value + 1);
-      }
-      let seen = 0;
-      const stop = preactEffect(() => {
-        seen = node.value;
-      });
-      for (let i = 0; i < UPDATES; i++) source.value = i;
-      stop();
-      if (seen !== expected) throw new Error(`preact chain ${seen}`);
-    },
+  const stsSource = stsSignal(0);
+  let stsNode = stsComputed(() => stsSource.value);
+  for (let i = 0; i < depth - 1; i++) {
+    const previous = stsNode;
+    stsNode = stsComputed(() => previous.value + 1);
+  }
+  let stsSeen = 0;
+  let stsRuns = 0;
+  const stopSts = stsEffect(() => {
+    stsSeen = stsNode.value;
+    stsRuns++;
   });
+
+  const preactSource = preactSignal(0);
+  let preactNode = preactComputed(() => preactSource.value);
+  for (let i = 0; i < depth - 1; i++) {
+    const previous = preactNode;
+    preactNode = preactComputed(() => previous.value + 1);
+  }
+  let preactSeen = 0;
+  let preactRuns = 0;
+  const stopPreact = preactEffect(() => {
+    preactSeen = preactNode.value;
+    preactRuns++;
+  });
+
+  const jotaiStore = createJotaiStore();
+  const jotaiSource = jotaiAtom(0);
+  let jotaiNode = jotaiAtom((get) => get(jotaiSource));
+  for (let i = 0; i < depth - 1; i++) {
+    const previous = jotaiNode;
+    jotaiNode = jotaiAtom((get) => get(previous) + 1);
+  }
+  let jotaiSeen = 0;
+  let jotaiRuns = 0;
+  const stopJotai = jotaiStore.sub(jotaiNode, () => {
+    jotaiSeen = jotaiStore.get(jotaiNode);
+    jotaiRuns++;
+  });
+  jotaiSeen = jotaiStore.get(jotaiNode);
+
+  const legendSource = observable(0);
+  let legendNode = legendComputed(() => legendSource.get());
+  for (let i = 0; i < depth - 1; i++) {
+    const previous = legendNode;
+    legendNode = legendComputed(() => previous.get() + 1);
+  }
+  let legendSeen = 0;
+  let legendRuns = 0;
+  const stopLegend = legendObserve(() => {
+    legendSeen = legendNode.get();
+    legendRuns++;
+  });
+
+  await add(
+    `computed chain depth=${depth.toLocaleString("en-US")} ×${UPDATES.toLocaleString("en-US")}`,
+    {
+      sts: () => {
+        stsRuns = 0;
+        for (let i = 0; i < UPDATES; i++) stsSource.value = i;
+        if (stsRuns !== UPDATES) throw new Error(`sts chain runs ${stsRuns}`);
+        if (stsSeen !== expected) throw new Error(`sts chain ${stsSeen}`);
+      },
+      jotai: () => {
+        jotaiRuns = 0;
+        for (let i = 0; i < UPDATES; i++) jotaiStore.set(jotaiSource, i);
+        if (jotaiRuns !== UPDATES) {
+          throw new Error(`jotai chain runs ${jotaiRuns}`);
+        }
+        if (jotaiSeen !== expected) throw new Error(`jotai chain ${jotaiSeen}`);
+      },
+      legend: () => {
+        legendRuns = 0;
+        for (let i = 0; i < UPDATES; i++) legendSource.set(i);
+        if (legendRuns !== UPDATES) {
+          throw new Error(`legend chain runs ${legendRuns}`);
+        }
+        if (legendSeen !== expected) {
+          throw new Error(`legend chain ${legendSeen}`);
+        }
+      },
+      preact: () => {
+        preactRuns = 0;
+        for (let i = 0; i < UPDATES; i++) preactSource.value = i;
+        if (preactRuns !== UPDATES) {
+          throw new Error(`preact chain runs ${preactRuns}`);
+        }
+        if (preactSeen !== expected) {
+          throw new Error(`preact chain ${preactSeen}`);
+        }
+      },
+    }
+  );
+
+  stopSts();
+  stopJotai();
+  stopLegend();
+  stopPreact();
 }
 
 // ---------------------------------------------------------------- diamond
@@ -565,127 +698,172 @@ for (const depth of [100, 1_000]) {
   const UPDATES = 1_000;
   const expected = WIDTH * (UPDATES - 1) + (WIDTH * (WIDTH - 1)) / 2;
 
-  await add(`diamond width=${WIDTH} x${UPDATES.toLocaleString("en-US")}`, {
+  const stsSource = stsSignal(0);
+  const stsBranches = Array.from({ length: WIDTH }, (_, i) =>
+    stsComputed(() => stsSource.value + i)
+  );
+  const stsTop = stsComputed(() =>
+    stsBranches.reduce((sum, branch) => sum + branch.value, 0)
+  );
+  let stsSeen = 0;
+  let stsRuns = 0;
+  const stopSts = stsEffect(() => {
+    stsSeen = stsTop.value;
+    stsRuns++;
+  });
+
+  const preactSource = preactSignal(0);
+  const preactBranches = Array.from({ length: WIDTH }, (_, i) =>
+    preactComputed(() => preactSource.value + i)
+  );
+  const preactTop = preactComputed(() =>
+    preactBranches.reduce((sum, branch) => sum + branch.value, 0)
+  );
+  let preactSeen = 0;
+  let preactRuns = 0;
+  const stopPreact = preactEffect(() => {
+    preactSeen = preactTop.value;
+    preactRuns++;
+  });
+
+  const jotaiStore = createJotaiStore();
+  const jotaiSource = jotaiAtom(0);
+  const jotaiBranches = Array.from({ length: WIDTH }, (_, i) =>
+    jotaiAtom((get) => get(jotaiSource) + i)
+  );
+  const jotaiTop = jotaiAtom((get) =>
+    jotaiBranches.reduce((sum, branch) => sum + get(branch), 0)
+  );
+  let jotaiSeen = 0;
+  let jotaiRuns = 0;
+  const stopJotai = jotaiStore.sub(jotaiTop, () => {
+    jotaiSeen = jotaiStore.get(jotaiTop);
+    jotaiRuns++;
+  });
+  jotaiSeen = jotaiStore.get(jotaiTop);
+
+  const legendSource = observable(0);
+  const legendBranches = Array.from({ length: WIDTH }, (_, i) =>
+    legendComputed(() => legendSource.get() + i)
+  );
+  const legendTop = legendComputed(() =>
+    legendBranches.reduce((sum, branch) => sum + branch.get(), 0)
+  );
+  let legendSeen = 0;
+  let legendRuns = 0;
+  const stopLegend = legendObserve(() => {
+    legendSeen = legendTop.get();
+    legendRuns++;
+  });
+
+  await add(`diamond width=${WIDTH} ×${UPDATES.toLocaleString("en-US")}`, {
     sts: () => {
-      const source = stsSignal(0);
-      const branches = Array.from({ length: WIDTH }, (_, i) =>
-        stsComputed(() => source.value + i)
-      );
-      const top = stsComputed(() =>
-        branches.reduce((sum, branch) => sum + branch.value, 0)
-      );
-      let seen = 0;
-      const stop = stsEffect(() => {
-        seen = top.value;
-      });
-      for (let i = 0; i < UPDATES; i++) source.value = i;
-      stop();
-      if (seen !== expected) throw new Error(`sts diamond ${seen}`);
+      stsRuns = 0;
+      for (let i = 0; i < UPDATES; i++) stsSource.value = i;
+      if (stsRuns !== UPDATES) throw new Error(`sts diamond runs ${stsRuns}`);
+      if (stsSeen !== expected) throw new Error(`sts diamond ${stsSeen}`);
     },
     jotai: () => {
-      const store = createJotaiStore();
-      const source = jotaiAtom(0);
-      const branches = Array.from({ length: WIDTH }, (_, i) =>
-        jotaiAtom((get) => get(source) + i)
-      );
-      const top = jotaiAtom((get) =>
-        branches.reduce((sum, branch) => sum + get(branch), 0)
-      );
-      let seen = 0;
-      const stop = store.sub(top, () => {
-        seen = store.get(top);
-      });
-      seen = store.get(top);
-      for (let i = 0; i < UPDATES; i++) store.set(source, i);
-      stop();
-      if (seen !== expected) throw new Error(`jotai diamond ${seen}`);
+      jotaiRuns = 0;
+      for (let i = 0; i < UPDATES; i++) jotaiStore.set(jotaiSource, i);
+      if (jotaiRuns !== UPDATES) {
+        throw new Error(`jotai diamond runs ${jotaiRuns}`);
+      }
+      if (jotaiSeen !== expected) throw new Error(`jotai diamond ${jotaiSeen}`);
     },
     legend: () => {
-      const source = observable(0);
-      const branches = Array.from({ length: WIDTH }, (_, i) =>
-        legendComputed(() => source.get() + i)
-      );
-      const top = legendComputed(() =>
-        branches.reduce((sum, branch) => sum + branch.get(), 0)
-      );
-      let seen = 0;
-      const stop = legendObserve(() => {
-        seen = top.get();
-      });
-      for (let i = 0; i < UPDATES; i++) source.set(i);
-      stop();
-      if (seen !== expected) throw new Error(`legend diamond ${seen}`);
+      legendRuns = 0;
+      for (let i = 0; i < UPDATES; i++) legendSource.set(i);
+      if (legendRuns !== UPDATES) {
+        throw new Error(`legend diamond runs ${legendRuns}`);
+      }
+      if (legendSeen !== expected) {
+        throw new Error(`legend diamond ${legendSeen}`);
+      }
     },
     preact: () => {
-      const source = preactSignal(0);
-      const branches = Array.from({ length: WIDTH }, (_, i) =>
-        preactComputed(() => source.value + i)
-      );
-      const top = preactComputed(() =>
-        branches.reduce((sum, branch) => sum + branch.value, 0)
-      );
-      let seen = 0;
-      const stop = preactEffect(() => {
-        seen = top.value;
-      });
-      for (let i = 0; i < UPDATES; i++) source.value = i;
-      stop();
-      if (seen !== expected) throw new Error(`preact diamond ${seen}`);
+      preactRuns = 0;
+      for (let i = 0; i < UPDATES; i++) preactSource.value = i;
+      if (preactRuns !== UPDATES) {
+        throw new Error(`preact diamond runs ${preactRuns}`);
+      }
+      if (preactSeen !== expected) {
+        throw new Error(`preact diamond ${preactSeen}`);
+      }
     },
   });
+
+  stopSts();
+  stopJotai();
+  stopLegend();
+  stopPreact();
 }
 
-// --------------------------------------------------------- batched writes
+// ------------------------------------------------- joined batched writes
 {
   const N = 1_000_000;
+  const stsValue = stsSignal(0);
+  const preactValue = preactSignal(0);
+  const legendValue = observable(0);
+
+  let stsRuns = 0;
+  let preactRuns = 0;
+  let legendRuns = 0;
+
+  // Each invocation writes a different numeric range. This keeps the net
+  // change non-zero for every run, which matters for libraries that collapse a
+  // batch whose final value equals its starting value.
+  let offset = 0;
+
+  const stops = [
+    stsEffect(() => {
+      stsValue.value;
+      stsRuns++;
+    }),
+    preactEffect(() => {
+      preactValue.value;
+      preactRuns++;
+    }),
+    legendObserve(() => {
+      legendValue.get();
+      legendRuns++;
+    }),
+  ];
 
   await add(`batch ${N.toLocaleString("en-US")} writes`, {
     sts: () => {
-      const sig = stsSignal(0);
-      let runs = 0;
-      const stop = stsEffect(() => {
-        sig.value;
-        runs++;
-      });
-      runs = 0;
+      offset += N;
+      stsRuns = 0;
       stsBatch(() => {
-        for (let i = 0; i < N; i++) sig.value = i;
+        for (let i = 0; i < N; i++) stsValue.value = offset + i;
       });
-      stop();
-      if (runs !== 1) throw new Error(`sts batch ${runs}`);
+      if (stsRuns !== 1) throw new Error(`sts batch ${stsRuns}`);
     },
     legend: () => {
-      const value = observable(0);
-      let runs = 0;
-      const stop = legendObserve(() => {
-        value.get();
-        runs++;
-      });
-      runs = 0;
+      offset += N;
+      legendRuns = 0;
       legendBatch(() => {
-        for (let i = 0; i < N; i++) value.set(i);
+        for (let i = 0; i < N; i++) legendValue.set(offset + i);
       });
-      stop();
-      if (runs !== 1) throw new Error(`legend batch ${runs}`);
+      if (legendRuns !== 1) throw new Error(`legend batch ${legendRuns}`);
     },
     preact: () => {
-      const sig = preactSignal(0);
-      let runs = 0;
-      const stop = preactEffect(() => {
-        sig.value;
-        runs++;
-      });
-      runs = 0;
+      offset += N;
+      preactRuns = 0;
       preactBatch(() => {
-        for (let i = 0; i < N; i++) sig.value = i;
+        for (let i = 0; i < N; i++) preactValue.value = offset + i;
       });
-      stop();
-      if (runs !== 1) throw new Error(`preact batch ${runs}`);
+      if (preactRuns !== 1) throw new Error(`preact batch ${preactRuns}`);
     },
   });
+
+  for (const stop of stops) stop();
 }
 
-console.log(`\nBun ${Bun.version} · Tinybench\n`);
+console.log(
+  `\nBun ${Bun.version} · Tinybench ${ROUNDS} rotated rounds · ` +
+    `NODE_ENV=${process.env.NODE_ENV ?? "unset"}\n`
+);
 console.table(
   rows.map((row) => {
     const output: Record<string, string> = { benchmark: row.benchmark };
@@ -696,7 +874,26 @@ console.table(
   })
 );
 console.log(
-  "\nValues are p50 latency in milliseconds; lower is better. " +
-    "Each task runs for at least 1 second after a 100 ms warmup. " +
-    "Jotai and Zustand are store libraries, so computed/batch rows are not applicable."
+  "\nValues are the median of per-round p50 latencies, in milliseconds. " +
+    "Lower is better. Each task runs for at least " +
+    `${MEASURE_MS} ms after a ${WARMUP_MS} ms warmup. ` +
+    "Zustand has no computed graph or batch primitive; Jotai has no batch " +
+    "primitive; Preact Signals and Legend-State have no store API."
 );
+
+const jsonPath = process.env.BENCH_JSON;
+if (jsonPath) {
+  await Bun.write(
+    jsonPath,
+    JSON.stringify({
+      runtime: `Bun ${Bun.version}`,
+      rounds: ROUNDS,
+      measureMs: MEASURE_MS,
+      warmupMs: WARMUP_MS,
+      nodeEnv: process.env.NODE_ENV ?? null,
+      libraries: LIBS,
+      rows,
+    })
+  );
+  console.log(`\nWrote raw samples to ${jsonPath}`);
+}

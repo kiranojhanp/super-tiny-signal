@@ -16,7 +16,7 @@ bun run test:types       # TypeScript check
 bun run build            # ESM + CJS + declarations
 bun run test:build       # publint --strict
 bun run test:dist        # import both entry points
-bun run bench            # native benchmark
+bun run bench            # native + React benchmarks
 ```
 
 ## Guidelines
