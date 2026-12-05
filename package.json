@@ -1,7 +1,7 @@
 {
   "module": "./dist/index.js",
   "name": "super-tiny-signal",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "One reactive graph for signals, computed values, and stores, with optional React bindings, persistence, and devtools.",
   "homepage": "https://github.com/kiranojhanp/super-tiny-signal#readme",
   "bugs": "https://github.com/kiranojhanp/super-tiny-signal/issues",

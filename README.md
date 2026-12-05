@@ -32,6 +32,9 @@ Framework-agnostic TypeScript. Optional React, persistence, and devtools.
 npm install super-tiny-signal
 ```
 
+Install from the npm registry. The repository does not commit build output, so
+`github:` installs have no `dist/` entry points.
+
 React is only needed for the adapter:
 
 ```bash
