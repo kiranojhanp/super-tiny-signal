@@ -177,14 +177,14 @@ minified, with React external. Gzip is the compressed consumer bundle.
 | `super-tiny-signal/dom` | 5.27 kB | 2.21 kB |
 | `super-tiny-signal/hooks` | 8.96 kB | 3.26 kB |
 | `super-tiny-signal/react` | 10.57 kB | 3.90 kB |
-| `super-tiny-signal/devtools` | 11.35 kB | 4.16 kB |
+| `super-tiny-signal/devtools` | 12.21 kB | 4.53 kB |
 | Zustand vanilla (context) | 0.39 kB | 0.27 kB |
 | Preact Signals core (context) | 4.64 kB | 1.69 kB |
 
 The core is larger than Zustand’s minimal vanilla store and Preact Signals
 because it includes a versioned computed graph, synchronous effects, batching,
-and the listener/store path. The published tarball is about **71 kB packed /
-221 kB unpacked**; source maps are opt-in via `bun run build:debug`. A committed
+and the listener/store path. The published tarball is about **72 kB packed /
+224 kB unpacked**; source maps are opt-in via `bun run build:debug`. A committed
 baseline fails CI if any entry grows more than 5%.
 
 ## Performance highlights

@@ -231,6 +231,123 @@ describe("devtools Redux connection", () => {
     });
     expect(store.getState().count).toBe(9);
   });
+
+  test("accepts explicit action names and action objects on setState", () => {
+    const sent: unknown[] = [];
+
+    (globalThis as Record<string, unknown>).__REDUX_DEVTOOLS_EXTENSION__ = {
+      connect: () => ({
+        init: () => {},
+        send: (action: unknown) => sent.push(action),
+        subscribe: () => {},
+      }),
+    };
+
+    const store = createStore(() => ({ count: 0 }));
+    const dev = devtools(store, { name: "counter" });
+
+    dev.setState({ count: 1 }, "increment");
+    dev.setState({ count: 2 }, { type: "incrementBy", amount: 2 });
+
+    expect(sent).toEqual([
+      { type: "increment" },
+      { type: "incrementBy", amount: 2 },
+    ]);
+    expect(eventsOfType("store:action").map((event) => event.name)).toEqual([
+      "increment",
+      "incrementBy",
+    ]);
+  });
+
+  test("handles RESET, COMMIT, ROLLBACK, PAUSE_RECORDING, and IMPORT_STATE", () => {
+    const sent: unknown[] = [];
+    const initialized: unknown[] = [];
+    let dispatch: ((message: unknown) => void) | undefined;
+
+    (globalThis as Record<string, unknown>).__REDUX_DEVTOOLS_EXTENSION__ = {
+      connect: () => ({
+        init: (state: unknown) => initialized.push(state),
+        send: (action: unknown) => sent.push(action),
+        subscribe: (listener: (message: unknown) => void) => {
+          dispatch = listener;
+        },
+      }),
+    };
+
+    const store = createStore(() => ({ count: 0 }));
+    const dev = devtools(store, { name: "counter" });
+
+    dev.setState({ count: 1 });
+    expect(sent).toHaveLength(1);
+
+    dispatch?.({
+      type: "DISPATCH",
+      payload: { type: "PAUSE_RECORDING" },
+    });
+    dev.setState({ count: 2 });
+    expect(sent).toHaveLength(1);
+
+    dispatch?.({
+      type: "DISPATCH",
+      payload: { type: "PAUSE_RECORDING" },
+    });
+    dev.setState({ count: 3 });
+    expect(sent).toHaveLength(2);
+
+    dispatch?.({ type: "DISPATCH", payload: { type: "RESET" } });
+    expect(store.getState().count).toBe(0);
+    expect(initialized.at(-1)).toEqual({ count: 0 });
+
+    dev.setState({ count: 4 });
+    dispatch?.({
+      type: "DISPATCH",
+      payload: { type: "ROLLBACK" },
+      state: JSON.stringify({ count: 7 }),
+    });
+    expect(store.getState().count).toBe(7);
+
+    dispatch?.({ type: "DISPATCH", payload: { type: "COMMIT" } });
+    expect(initialized.at(-1)).toEqual({ count: 7 });
+
+    dispatch?.({
+      type: "DISPATCH",
+      payload: {
+        type: "IMPORT_STATE",
+        nextLiftedState: { computedStates: [{ state: { count: 9 } }] },
+      },
+    });
+    expect(store.getState().count).toBe(9);
+    expect(sent.at(-1)).toBeNull();
+  });
+
+  test("cleanup unsubscribes and stops recording", () => {
+    let unsubscribed = false;
+    const sent: unknown[] = [];
+
+    (globalThis as Record<string, unknown>).__REDUX_DEVTOOLS_EXTENSION__ = {
+      connect: () => ({
+        init: () => {},
+        send: (action: unknown) => sent.push(action),
+        subscribe: () => () => {
+          unsubscribed = true;
+        },
+      }),
+    };
+
+    const store = createStore(() => ({ count: 0 }));
+    const dev = devtools(store, { name: "counter" });
+
+    dev.setState({ count: 1 });
+    expect(sent).toHaveLength(1);
+
+    dev.devtools.cleanup();
+    expect(unsubscribed).toBe(true);
+
+    dev.setState({ count: 2 });
+    expect(sent).toHaveLength(1);
+    expect(store.getState().count).toBe(2);
+    expect(eventsOfType("store:action")).toHaveLength(1);
+  });
 });
 
 describe("devtools disabled mode", () => {

@@ -76,6 +76,16 @@ const store = devtools(base, {
 store.setState({ count: 1 });
 // -> store:action { name: "update", ... }
 
+// An explicit action argument wins over actionName/current action.
+store.setState({ count: 2 }, "counter/increment");
+// -> store:action { name: "counter/increment", ... }
+
+// Action objects are sent to Redux DevTools with their extra fields intact.
+store.setState(
+  { count: 3 },
+  { type: "counter/incrementBy", amount: 2 }
+);
+
 const increment = store.action("counter/increment", () => {
   store.setState((state) => ({ count: state.count + 1 }));
 });
@@ -91,14 +101,30 @@ in devtools events.
 ### Redux DevTools
 
 When `window.__REDUX_DEVTOOLS_EXTENSION__` exists, `devtools()` connects
-automatically and sends each named action with the next state. Time travel is
-supported by replaying `setState` with the state Redux DevTools sends back.
+automatically and sends each named action with the next state. No Redux
+dependency is added; the extension is detected at runtime.
 
 ```ts
 const store = devtools(base, { name: "counter" });
 ```
 
-No Redux dependency is added; the extension is detected at runtime.
+The connection supports the standard Redux DevTools controls:
+
+- `JUMP_TO_STATE` / `JUMP_TO_ACTION`
+- `RESET` / `COMMIT` / `ROLLBACK`
+- `IMPORT_STATE`
+- `PAUSE_RECORDING`
+
+Replay applies state through the underlying store without recording it as a new
+action. Use `store.devtools.cleanup()` to unsubscribe from the extension and
+hydration listeners, and stop recording:
+
+```ts
+const store = devtools(base, { name: "counter" });
+
+// Later, for example on HMR disposal or in a test teardown:
+store.devtools.cleanup();
+```
 
 ### Disable explicitly
 
@@ -106,8 +132,8 @@ No Redux dependency is added; the extension is detected at runtime.
 const store = devtools(base, { name: "counter", enabled: false });
 ```
 
-`enabled: false` wraps the store (including `action`) but emits no events and
-does not connect to Redux DevTools.
+`enabled: false` wraps the store (including `action` and `devtools.cleanup`) but
+emits no events and does not connect to Redux DevTools.
 
 ## Inspecting signals and computed values
 

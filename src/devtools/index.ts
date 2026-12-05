@@ -6,7 +6,7 @@ import { effect } from "../core/effect.js";
 import type { Computed } from "../core/computed.js";
 import { addSignalWriteListener, type Signal } from "../core/signal.js";
 import { setBatchEventHook } from "../core/reactive/scheduler.js";
-import type { SetState, Store } from "../types/index.js";
+import type { Store } from "../types/index.js";
 
 export const DEVTOOLS_GLOBAL_KEY = "__SUPER_TINY_SIGNAL__";
 
@@ -64,23 +64,46 @@ export interface DevtoolsOptions {
   enabled?: boolean;
 }
 
-export type DevtoolsStore<T extends Record<string, unknown>> = Store<T> & {
+export type DevtoolsAction =
+  | string
+  | { type: string; [key: string]: unknown };
+
+export type DevtoolsStore<T extends Record<string, unknown>> = Omit<
+  Store<T>,
+  "setState"
+> & {
+  setState(
+    partial: Partial<T> | ((state: T) => Partial<T>),
+    action?: DevtoolsAction
+  ): void;
   action<Args extends unknown[], Result>(
     name: string,
     fn: (...args: Args) => Result
   ): (...args: Args) => Result;
+  devtools: {
+    cleanup(): void;
+  };
 };
 
 interface ReduxDevtoolsMessage {
   type?: string;
   state?: unknown;
-  payload?: { type?: string } | string;
+  payload?:
+    | {
+        type?: string;
+        nextLiftedState?: {
+          computedStates?: Array<{ state?: unknown }>;
+        };
+      }
+    | string;
 }
 
 interface ReduxDevtoolsConnection {
   init(state: unknown): void;
-  send(action: { type: string }, state: unknown): void;
-  subscribe(listener: (message: ReduxDevtoolsMessage) => void): void;
+  send(action: { type: string } | null, state: unknown): void;
+  subscribe(
+    listener: (message: ReduxDevtoolsMessage) => void
+  ): (() => void) | void;
   unsubscribe?(): void;
 }
 
@@ -231,6 +254,32 @@ export function devtools<T extends Record<string, unknown>>(
 
   let currentAction: string | null = null;
   let connection: ReduxDevtoolsConnection | null = null;
+  let isRecording = true;
+  let active = enabled;
+  let unsubscribeFromRedux: (() => void) | undefined;
+  const hydrationCleanups: Array<() => void> = [];
+
+  const emitError = (error: unknown): void => {
+    emitEvent({
+      type: "error",
+      source: storeName,
+      error,
+      timestamp: Date.now(),
+    });
+  };
+
+  const cleanup = (): void => {
+    if (!active) return;
+    active = false;
+    unsubscribeFromRedux?.();
+    unsubscribeFromRedux = undefined;
+    for (const stop of hydrationCleanups) stop();
+    hydrationCleanups.length = 0;
+    if (connection && typeof connection.unsubscribe === "function") {
+      connection.unsubscribe();
+    }
+    connection = null;
+  };
 
   const action = <Args extends unknown[], Result>(
     actionName: string,
@@ -247,8 +296,28 @@ export function devtools<T extends Record<string, unknown>>(
     };
   };
 
-  const setState: SetState<T> = (partial) => {
-    if (!enabled) {
+  const resolveAction = (
+    explicit?: DevtoolsAction
+  ): { name: string; action: { type: string } | null } => {
+    if (typeof explicit === "string") {
+      return { name: explicit, action: { type: explicit } };
+    }
+    if (
+      explicit !== undefined &&
+      typeof explicit === "object" &&
+      typeof explicit.type === "string"
+    ) {
+      return { name: explicit.type, action: explicit };
+    }
+    const name = currentAction ?? options.actionName ?? `${storeName}/setState`;
+    return { name, action: { type: name } };
+  };
+
+  const setState = ((
+    partial: Partial<T> | ((state: T) => Partial<T>),
+    explicitAction?: DevtoolsAction
+  ) => {
+    if (!active) {
       store.setState(partial);
       return;
     }
@@ -258,28 +327,96 @@ export function devtools<T extends Record<string, unknown>>(
     try {
       store.setState(partial);
     } catch (error) {
-      emitEvent({
-        type: "error",
-        source: storeName,
-        error,
-        timestamp: Date.now(),
-      });
+      emitError(error);
       throw error;
     }
 
     const nextState = store.getState();
-    const name = currentAction ?? options.actionName ?? `${storeName}/setState`;
+    const resolved = resolveAction(explicitAction);
 
     emitEvent({
       type: "store:action",
-      name,
+      name: resolved.name,
       storeName,
       partial,
       prevState,
       nextState,
       timestamp: Date.now(),
     });
-    connection?.send({ type: name }, nextState);
+    if (isRecording) connection?.send(resolved.action, nextState);
+  }) as DevtoolsStore<T>["setState"];
+
+  const setStateFromDevtools = (state: Partial<T>): void => {
+    const previous = isRecording;
+    isRecording = false;
+    try {
+      store.setState(state);
+    } finally {
+      isRecording = previous;
+    }
+  };
+
+  const parseState = (value: unknown): unknown => {
+    if (typeof value !== "string") return value;
+    try {
+      return JSON.parse(value);
+    } catch (error) {
+      emitError(error);
+      return undefined;
+    }
+  };
+
+  const handleReduxMessage = (message: ReduxDevtoolsMessage): void => {
+    if (!message || message.type !== "DISPATCH") return;
+
+    const payload = message.payload;
+    const payloadType =
+      typeof payload === "object" && payload !== null
+        ? payload.type
+        : payload;
+
+    switch (payloadType) {
+      case "RESET":
+        setStateFromDevtools(store.getInitialState());
+        connection?.init(store.getState());
+        return;
+
+      case "COMMIT":
+        connection?.init(store.getState());
+        return;
+
+      case "ROLLBACK":
+      case "JUMP_TO_STATE":
+      case "JUMP_TO_ACTION": {
+        const next = parseState(message.state);
+        if (next !== null && typeof next === "object") {
+          setStateFromDevtools(next as Partial<T>);
+        }
+        return;
+      }
+
+      case "IMPORT_STATE": {
+        if (typeof payload !== "object" || payload === null) return;
+        const nextLiftedState = payload.nextLiftedState;
+        const states = nextLiftedState?.computedStates;
+        const last = states && states.length > 0 ? states[states.length - 1] : undefined;
+        if (
+          last?.state !== null &&
+          typeof last?.state === "object"
+        ) {
+          setStateFromDevtools(last.state as Partial<T>);
+        }
+        connection?.send(null, nextLiftedState);
+        return;
+      }
+
+      case "PAUSE_RECORDING":
+        isRecording = !isRecording;
+        return;
+
+      default:
+        return;
+    }
   };
 
   Object.defineProperty(wrapped, "setState", {
@@ -292,80 +429,49 @@ export function devtools<T extends Record<string, unknown>>(
     enumerable: false,
     configurable: true,
   });
-  Object.freeze(wrapped);
+  Object.defineProperty(wrapped, "devtools", {
+    value: { cleanup },
+    enumerable: false,
+    configurable: true,
+  });
 
-  if (!enabled) return wrapped;
-
-  const extension = getReduxExtension();
-  if (extension) {
-    try {
-      connection = extension.connect({ name: storeName });
-      connection.init(store.getState());
-      connection.subscribe((message) => {
-        if (!message || message.type !== "DISPATCH") return;
-
-        const payload = message.payload;
-        const payloadType =
-          typeof payload === "object" && payload !== null
-            ? payload.type
-            : payload;
-        if (
-          payloadType !== "JUMP_TO_ACTION" &&
-          payloadType !== "JUMP_TO_STATE" &&
-          payloadType !== "IMPORT_STATE"
-        ) {
-          return;
+  if (enabled) {
+    const extension = getReduxExtension();
+    if (extension) {
+      try {
+        connection = extension.connect({ name: storeName });
+        connection.init(store.getState());
+        const unsubscribe = connection.subscribe(handleReduxMessage);
+        if (typeof unsubscribe === "function") {
+          unsubscribeFromRedux = unsubscribe;
         }
+      } catch (error) {
+        emitError(error);
+      }
+    }
 
-        let next: unknown = message.state;
-        if (typeof next === "string") {
-          try {
-            next = JSON.parse(next);
-          } catch {
-            return;
-          }
-        }
-        if (next === null || typeof next !== "object") return;
-
-        try {
-          store.setState(next as Partial<T>);
-        } catch (error) {
+    const persistApi = store.persist;
+    if (persistApi) {
+      hydrationCleanups.push(
+        persistApi.onHydrate(() => {
           emitEvent({
-            type: "error",
-            source: storeName,
-            error,
+            type: "hydration:start",
+            storeName,
             timestamp: Date.now(),
           });
-        }
-      });
-    } catch (error) {
-      emitEvent({
-        type: "error",
-        source: storeName,
-        error,
-        timestamp: Date.now(),
-      });
+        }),
+        persistApi.onFinishHydration(() => {
+          emitEvent({
+            type: "hydration:finish",
+            storeName,
+            timestamp: Date.now(),
+          });
+        })
+      );
     }
   }
 
-  const persistApi = store.persist;
-  if (persistApi) {
-    persistApi.onHydrate(() => {
-      emitEvent({
-        type: "hydration:start",
-        storeName,
-        timestamp: Date.now(),
-      });
-    });
-    persistApi.onFinishHydration(() => {
-      emitEvent({
-        type: "hydration:finish",
-        storeName,
-        timestamp: Date.now(),
-      });
-    });
-  }
-
+  Object.freeze(wrapped);
   return wrapped;
 }
 

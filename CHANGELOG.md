@@ -61,6 +61,10 @@ that exists on npm from an earlier build; `0.1.2` remains the previous `latest`.
   - Automatic `hydration:start` / `hydration:finish` events for persisted stores.
   - The root entry does not import devtools; core pays only a null batch-hook
     check when the entry is unused.
+  - Redux DevTools integration supports explicit action arguments and action
+    objects, `RESET` / `COMMIT` / `ROLLBACK` / `IMPORT_STATE` /
+    `PAUSE_RECORDING`, and `store.devtools.cleanup()`. Extension lookup falls
+    back to `globalThis` when `window` exists without an extension.
 - `asyncComputed(fn, { initialValue, equals, signal })` now receives an
   `AbortSignal`, aborts superseded runs when dependencies change, and exposes
   `abort()` and `refresh()` while retaining the last successful value.
@@ -106,8 +110,8 @@ that exists on npm from an earlier build; `0.1.2` remains the previous `latest`.
   which bundles a representative consumer for every entry with `Bun.build` and
   fails CI when minified or gzip bytes grow more than 5%. `bun run size` prints
   the table; `bun run size:update` refreshes the baseline.
-- Source maps are no longer published. The tarball drops from ~141 kB to ~71 kB
-  packed (~538 kB to ~221 kB unpacked) with no consumer-bundle change. Use
+- Source maps are no longer published. The tarball drops from ~141 kB to ~72 kB
+  packed (~538 kB to ~224 kB unpacked) with no consumer-bundle change. Use
   `bun run build:debug` for a local build with maps.
 - Added a consumer typecheck against the built declarations
   (`bun run test:types:package`) and extended dist verification to every ESM/CJS
