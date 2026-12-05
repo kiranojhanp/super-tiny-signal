@@ -22,18 +22,18 @@ const entries = [
   {
     key: ".",
     label: "signalry",
-    source: coreConsumer("signalry"),
+    source: coreConsumer("@kiranojhanp/signalry"),
   },
   {
     key: "./core",
     label: "./core",
-    source: coreConsumer("signalry/core"),
+    source: coreConsumer("@kiranojhanp/signalry/core"),
   },
   {
     key: "./store",
     label: "./store",
     source: `
-import { createStore } from "signalry/store";
+import { createStore } from "@kiranojhanp/signalry/store";
 const store = createStore(() => ({ count: 0 }));
 store.setState({ count: 1 });
 store.getState();
@@ -43,7 +43,7 @@ store.getState();
     key: "./persist",
     label: "./persist",
     source: `
-import { persist } from "signalry/persist";
+import { persist } from "@kiranojhanp/signalry/persist";
 globalThis.__signalrySize = persist;
 `,
   },
@@ -51,7 +51,7 @@ globalThis.__signalrySize = persist;
     key: "./dom",
     label: "./dom",
     source: `
-import { bindText } from "signalry/dom";
+import { bindText } from "@kiranojhanp/signalry/dom";
 globalThis.__signalrySize = bindText;
 `,
   },
@@ -59,7 +59,7 @@ globalThis.__signalrySize = bindText;
     key: "./hooks",
     label: "./hooks",
     source: `
-import { useState } from "signalry/hooks";
+import { useState } from "@kiranojhanp/signalry/hooks";
 const [value, setValue] = useState(0);
 setValue(1);
 void value;
@@ -69,8 +69,8 @@ void value;
     key: "./react",
     label: "./react",
     source: `
-import { signal } from "signalry";
-import { useSignalValue } from "signalry/react";
+import { signal } from "@kiranojhanp/signalry";
+import { useSignalValue } from "@kiranojhanp/signalry/react";
 globalThis.__signalrySize = [signal, useSignalValue];
 `,
   },
@@ -78,8 +78,8 @@ globalThis.__signalrySize = [signal, useSignalValue];
     key: "./devtools",
     label: "./devtools",
     source: `
-import { signal } from "signalry";
-import { devtools, inspectSignal } from "signalry/devtools";
+import { signal } from "@kiranojhanp/signalry";
+import { devtools, inspectSignal } from "@kiranojhanp/signalry/devtools";
 globalThis.__signalrySize = [signal, devtools, inspectSignal];
 `,
   },
@@ -153,12 +153,12 @@ async function measure() {
   ]) {
     if (core.text.includes(marker)) {
       throw new Error(
-        `signalry/core import pulled in ${marker}; core must stay independent`
+        `@kiranojhanp/signalry/core import pulled in ${marker}; core must stay independent`
       );
     }
   }
   if (/from\s*["']react["']|require\(["']react["']\)/.test(core.text)) {
-    throw new Error("signalry/core must not import React");
+    throw new Error("@kiranojhanp/signalry/core must not import React");
   }
 
   return results;

@@ -1,4 +1,4 @@
-import { bindText, on, signal } from "signalry";
+import { bindText, on, signal } from "@kiranojhanp/signalry";
 
 const count = signal(0);
 const output = document.querySelector<HTMLElement>("#count");

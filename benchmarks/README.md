@@ -38,7 +38,7 @@ library is than the winner, on a log scale capped at 100×.*
 Here is the loop behind the “write + read ×1,000,000” row:
 
 ```ts
-import { signal } from "signalry";
+import { signal } from "@kiranojhanp/signalry";
 
 const value = signal(0);
 let sum = 0;
@@ -412,7 +412,7 @@ librsvg` on macOS).
 The fastest way to evaluate a state library is still your own screen.
 
 ```bash
-npm install signalry
+npm install @kiranojhanp/signalry
 ```
 
 Build one screen with a signal, a computed value, and a store field. If the

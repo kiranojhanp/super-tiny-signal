@@ -24,7 +24,7 @@ you need.
 ## Installation
 
 ```bash
-npm install signalry
+npm install @kiranojhanp/signalry
 ```
 
 You only need React if you use the adapter:
@@ -34,7 +34,7 @@ npm install react react-dom
 ```
 
 ```ts
-import { useSignalValue } from "signalry/react";
+import { useSignalValue } from "@kiranojhanp/signalry/react";
 ```
 
 The package works with Node.js 18+, modern browsers, ESM, and CommonJS. It has
@@ -47,7 +47,7 @@ The whole idea fits in one file: create a value, derive from it, and watch it
 change.
 
 ```ts
-import { signal, computed, effect, batch } from "signalry";
+import { signal, computed, effect, batch } from "@kiranojhanp/signalry";
 
 const count = signal(1);
 const doubled = computed(() => count.value * 2);
@@ -71,7 +71,7 @@ stop();
 Use `signal()` to hold one value. Read and write it with `.value`.
 
 ```ts
-import { signal } from "signalry";
+import { signal } from "@kiranojhanp/signalry";
 
 const count = signal(0);
 
@@ -128,7 +128,7 @@ read-only: it recalculates when you read it after an input changes. `derived()`
 returns the same behavior as a callable function.
 
 ```ts
-import { signal, computed, derived } from "signalry";
+import { signal, computed, derived } from "@kiranojhanp/signalry";
 
 const count = signal(1);
 
@@ -161,7 +161,7 @@ An effect runs once immediately and records the signals it reads. When one of
 them changes, it runs again. Delivery is synchronous.
 
 ```ts
-import { signal, effect } from "signalry";
+import { signal, effect } from "@kiranojhanp/signalry";
 
 const count = signal(0);
 
@@ -176,7 +176,7 @@ stop();
 Group writes with `batch()`, which returns the callback result.
 
 ```ts
-import { batch, signal } from "signalry";
+import { batch, signal } from "@kiranojhanp/signalry";
 
 const a = signal(1);
 const b = signal(2);
@@ -200,7 +200,7 @@ callback registered during the run are disposed before the next run and when
 the effect stops.
 
 ```ts
-import { effect, onCleanup, signal } from "signalry";
+import { effect, onCleanup, signal } from "@kiranojhanp/signalry";
 
 const delay = signal(1_000);
 
@@ -217,7 +217,7 @@ Use `createRoot()` to group effects and cleanups that should live together
 without being tied to a component:
 
 ```ts
-import { createRoot, effect, onCleanup } from "signalry";
+import { createRoot, effect, onCleanup } from "@kiranojhanp/signalry";
 
 const dispose = createRoot((dispose) => {
   effect(() => {
@@ -242,7 +242,7 @@ Use `asyncComputed()` to run an async function and expose its value, status,
 and error as signals.
 
 ```ts
-import { signal, asyncComputed } from "signalry";
+import { signal, asyncComputed } from "@kiranojhanp/signalry";
 
 const userId = signal(1);
 
@@ -274,7 +274,7 @@ external `signal`. Call `user.dispose()` to stop tracking entirely.
 Use `until()` to wait for a reactive condition:
 
 ```ts
-import { signal, until } from "signalry";
+import { signal, until } from "@kiranojhanp/signalry";
 
 const loaded = signal(false);
 const ready = until(() => loaded.value, { timeout: 5_000 });
@@ -286,10 +286,10 @@ await ready;
 ## Framework-agnostic hooks
 
 Use `useState`, `useMemo`, and `useEffect` without a framework. Import them
-from `signalry/hooks`:
+from `@kiranojhanp/signalry/hooks`:
 
 ```ts
-import { useState, useMemo, useEffect } from "signalry/hooks";
+import { useState, useMemo, useEffect } from "@kiranojhanp/signalry/hooks";
 
 const [count, setCount] = useState(0);
 const doubled = useMemo(() => count() * 2);
@@ -313,7 +313,7 @@ from the document. For a custom binding, call `effectOn(node, fn)` to run an
 effect for as long as the node is connected.
 
 ```ts
-import { signal, bindText, bindAttr, on } from "signalry";
+import { signal, bindText, bindAttr, on } from "@kiranojhanp/signalry";
 
 const count = signal(1);
 const output = document.querySelector("#count")!;
@@ -335,7 +335,7 @@ A store groups state and the functions that change it. State fields become
 signals; actions stay plain functions.
 
 ```ts
-import { createStore } from "signalry";
+import { createStore } from "@kiranojhanp/signalry";
 
 type Counter = {
   count: number;
@@ -383,7 +383,7 @@ you need the latest value immediately, or destructure it with
 Use `persist` to save a store and restore it on the next visit.
 
 ```ts
-import { createStore, persist, createJSONStorage } from "signalry";
+import { createStore, persist, createJSONStorage } from "@kiranojhanp/signalry";
 
 const storage = createJSONStorage(() => localStorage);
 
@@ -417,8 +417,8 @@ validation, IndexedDB, and error handling.
 The React adapter uses normal hooks, so it needs no build transform.
 
 ```tsx
-import { signal } from "signalry";
-import { useSignalValue, useSetSignal } from "signalry/react";
+import { signal } from "@kiranojhanp/signalry";
+import { useSignalValue, useSetSignal } from "@kiranojhanp/signalry/react";
 
 const count = signal(0);
 
@@ -443,21 +443,21 @@ Start with the root entry, or import only the layer you need:
 
 | Import | Contents |
 | --- | --- |
-| `signalry` | All framework-agnostic exports |
-| `signalry/core` | Signals, computed/async computed, effects, ownership, batch, action, equality |
-| `signalry/store` | `createStore` and store types |
-| `signalry/persist` | `persist` and storage adapters |
-| `signalry/dom` | `bindText`, `bindAttr`, `on` |
-| `signalry/hooks` | Framework-agnostic `useState`, `useMemo`, `useEffect` |
-| `signalry/react` | React adapter (optional peer) |
-| `signalry/devtools` | Dev-only event bus, middleware, inspectors |
+| `@kiranojhanp/signalry` | All framework-agnostic exports |
+| `@kiranojhanp/signalry/core` | Signals, computed/async computed, effects, ownership, batch, action, equality |
+| `@kiranojhanp/signalry/store` | `createStore` and store types |
+| `@kiranojhanp/signalry/persist` | `persist` and storage adapters |
+| `@kiranojhanp/signalry/dom` | `bindText`, `bindAttr`, `on` |
+| `@kiranojhanp/signalry/hooks` | Framework-agnostic `useState`, `useMemo`, `useEffect` |
+| `@kiranojhanp/signalry/react` | React adapter (optional peer) |
+| `@kiranojhanp/signalry/devtools` | Dev-only event bus, middleware, inspectors |
 
 ```ts
-import { signal, computed } from "signalry/core";
-import { createStore } from "signalry/store";
+import { signal, computed } from "@kiranojhanp/signalry/core";
+import { createStore } from "@kiranojhanp/signalry/store";
 ```
 
-`signalry/core` does not import store, persistence, DOM, React, or
+`@kiranojhanp/signalry/core` does not import store, persistence, DOM, React, or
 devtools code. All entries share one runtime, so a signal created through one
 entry works with hooks from another.
 
@@ -492,12 +492,12 @@ import {
   useState,
   deepEqual,
   shallow,
-} from "signalry";
+} from "@kiranojhanp/signalry";
 
-import type { Store, ComputedSignal } from "signalry";
+import type { Store, ComputedSignal } from "@kiranojhanp/signalry";
 ```
 
-React hooks and helpers are exported from `signalry/react`.
+React hooks and helpers are exported from `@kiranojhanp/signalry/react`.
 
 ## Next steps
 

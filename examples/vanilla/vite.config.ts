@@ -7,7 +7,7 @@ const lib = fileURLToPath(new URL("../../dist", import.meta.url));
 export default defineConfig({
   root,
   resolve: {
-    alias: [{ find: "signalry", replacement: `${lib}/index.js` }],
+    alias: [{ find: "@kiranojhanp/signalry", replacement: `${lib}/index.js` }],
   },
   build: {
     outDir: `${root}dist`,

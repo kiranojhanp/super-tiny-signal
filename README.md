@@ -4,9 +4,9 @@
 
 **Reactive state for TypeScript, without the boilerplate.**
 
-[![npm version](https://img.shields.io/npm/v/signalry.svg?style=flat)](https://www.npmjs.com/package/signalry)
+[![npm version](https://img.shields.io/npm/v/@kiranojhanp/signalry.svg?style=flat)](https://www.npmjs.com/package/@kiranojhanp/signalry)
 [![CI](https://github.com/kiranojhanp/signalry/actions/workflows/ci.yml/badge.svg)](https://github.com/kiranojhanp/signalry/actions/workflows/ci.yml)
-[![types included](https://img.shields.io/badge/types-included-3178c6?style=flat)](https://www.npmjs.com/package/signalry)
+[![types included](https://img.shields.io/badge/types-included-3178c6?style=flat)](https://www.npmjs.com/package/@kiranojhanp/signalry)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
 
 [Install](#install) · [Quick start](#quick-start) · [React](#react) · [Stores](#stores) · [Compare](#how-it-compares) · [Documentation](docs/README.md) · [Benchmarks](benchmarks/README.md)
@@ -35,7 +35,7 @@ count.value = 1;                        // logs 1
 ## Install
 
 ```bash
-npm install signalry
+npm install @kiranojhanp/signalry
 ```
 
 Using the React adapter? Install React too:
@@ -46,9 +46,10 @@ npm install react react-dom
 
 Works with Node.js 18+ and modern browsers.
 
-> **Renamed from `super-tiny-signal`.** Install `signalry` and update imports
-> from `super-tiny-signal` and its subpaths. The devtools global is now
-> `window.__SIGNALRY__`.
+> **Renamed from `super-tiny-signal`.** The npm package is now
+> `@kiranojhanp/signalry`; npm requires the scope because the unscoped name is
+> too similar to an existing package. Update imports from `super-tiny-signal`
+> and its subpaths. The devtools global is now `window.__SIGNALRY__`.
 
 ## Quick start
 
@@ -59,7 +60,7 @@ Everything starts with the `.value` API:
 - `effect()` runs a function now, and runs it again whenever a signal it reads changes. It returns a function you call to stop it.
 
 ```ts
-import { signal, computed, effect } from "signalry";
+import { signal, computed, effect } from "@kiranojhanp/signalry";
 
 const count = signal(0);
 const doubled = computed(() => count.value * 2);
@@ -79,8 +80,8 @@ For how dependencies are tracked, how updates are batched, and how to clean up, 
 Read and write a signal in a component with `useSignalValue` and `useSetSignal`. No Babel transform or `useSignals()` call is needed:
 
 ```tsx
-import { signal } from "signalry";
-import { useSignalValue, useSetSignal } from "signalry/react";
+import { signal } from "@kiranojhanp/signalry";
+import { useSignalValue, useSetSignal } from "@kiranojhanp/signalry/react";
 
 const count = signal(0);
 
@@ -112,7 +113,7 @@ Use `useStoreSelector` when you need a value built from several fields. Use `Pro
 A store groups related state and the functions that change it:
 
 ```ts
-import { createStore } from "signalry";
+import { createStore } from "@kiranojhanp/signalry";
 
 type Counter = { count: number; increment: () => void };
 
@@ -139,7 +140,7 @@ Stores also support selectors, persistence, hydration, server-side rendering, an
 - It keeps showing the last successful value while the new one loads.
 
 ```ts
-import { asyncComputed, signal } from "signalry";
+import { asyncComputed, signal } from "@kiranojhanp/signalry";
 
 const userId = signal(1);
 
@@ -185,8 +186,8 @@ function Counter() {
 And the same thing in signalry:
 
 ```tsx
-import { createStore } from "signalry";
-import { useSignalValue } from "signalry/react";
+import { createStore } from "@kiranojhanp/signalry";
+import { useSignalValue } from "@kiranojhanp/signalry/react";
 
 type Counter = { count: number; increment: () => void };
 
@@ -220,8 +221,8 @@ function Counter() {
 And in signalry:
 
 ```tsx
-import { signal } from "signalry";
-import { useSignalValue } from "signalry/react";
+import { signal } from "@kiranojhanp/signalry";
+import { useSignalValue } from "@kiranojhanp/signalry/react";
 
 const count = signal(0);
 
@@ -250,8 +251,8 @@ function Counter() {
 And in signalry:
 
 ```tsx
-import { signal, computed } from "signalry";
-import { useSignalValue, useSetSignal } from "signalry/react";
+import { signal, computed } from "@kiranojhanp/signalry";
+import { useSignalValue, useSetSignal } from "@kiranojhanp/signalry/react";
 
 const count = signal(0);
 const doubled = computed(() => count.value * 2);
@@ -322,7 +323,7 @@ bun run examples:typecheck
 ## Start building
 
 ```bash
-npm install signalry
+npm install @kiranojhanp/signalry
 ```
 
 Build one screen with a signal, a computed value, and a store field. The [quick start](#quick-start) walks through the core API, and the [examples](examples) show the full wiring.

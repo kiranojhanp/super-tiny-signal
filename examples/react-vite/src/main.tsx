@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
-import { signal } from "signalry";
-import { useSetSignal, useSignalValue } from "signalry/react";
+import { signal } from "@kiranojhanp/signalry";
+import { useSetSignal, useSignalValue } from "@kiranojhanp/signalry/react";
 
 const count = signal(0);
 

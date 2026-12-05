@@ -1,6 +1,6 @@
 # TC39 signals proposal position
 
-This page states where `signalry` stands on the
+This page states where `@kiranojhanp/signalry` stands on the
 [TC39 signals proposal](https://github.com/tc39/proposal-signals), which is at
 **Stage 1** (checked 2026). The proposal is a design exploration, not a stable
 language feature: it may still change its primitive shape, watcher API, and
@@ -8,7 +8,7 @@ semantics.
 
 ## Library position
 
-- **Keep the API.** `signalry` keeps `signal`, `computed`, `.value`, `effect`,
+- **Keep the API.** `@kiranojhanp/signalry` keeps `signal`, `computed`, `.value`, `effect`,
   and the existing store API. Draft names are not a reason to rename the public
   API.
 - **One reactive core.** The engine is framework-agnostic today, so a future
@@ -33,7 +33,7 @@ When the proposal stabilizes, the likely shape is a small package-level adapter:
 ```
 
 The implementation would live in an optional entry (for example
-`signalry/tc39`) so users who do not need it pay no bytes. Native
+`@kiranojhanp/signalry/tc39`) so users who do not need it pay no bytes. Native
 signals would interoperate through conversion helpers rather than replacing the
 library's public objects.
 

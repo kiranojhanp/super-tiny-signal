@@ -1,6 +1,6 @@
 /**
  * Dev-only, opt-in devtools. This module is a separate entry point
- * (`signalry/devtools`) and is not imported by the root entry.
+ * (`@kiranojhanp/signalry/devtools`) and is not imported by the root entry.
  */
 import { effect } from "../core/effect.js";
 import type { Computed } from "../core/computed.js";

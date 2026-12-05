@@ -8,8 +8,8 @@ export default defineConfig({
   root,
   resolve: {
     alias: [
-      { find: "signalry/react", replacement: `${lib}/react/index.js` },
-      { find: "signalry", replacement: `${lib}/index.js` },
+      { find: "@kiranojhanp/signalry/react", replacement: `${lib}/react/index.js` },
+      { find: "@kiranojhanp/signalry", replacement: `${lib}/index.js` },
     ],
   },
   build: {

@@ -61,9 +61,9 @@ adapter, and devtools are thin layers over the same signal runtime.
 | `src/utils` | `deepEqual` and `shallow` equality |
 
 The core, store, persist, DOM, and hooks entries never import React. React is an
-optional peer used only by `signalry/react`. The core also does not
+optional peer used only by `@kiranojhanp/signalry/react`. The core also does not
 import DOM code: DOM bindings use an internal node-scoped effect helper, so
-`signalry/core` works in Node and SSR without the DOM lib.
+`@kiranojhanp/signalry/core` works in Node and SSR without the DOM lib.
 
 ## Package formats
 
@@ -95,8 +95,8 @@ import { i as signal } from "../signal-DJmDEbxo.js";
 export { signal } from "./signal-DJmDEbxo.js";
 ```
 
-A signal created through `signalry` is the same class with the same
-reactive graph as one observed by hooks from `signalry/react`, in both
+A signal created through `@kiranojhanp/signalry` is the same class with the same
+reactive graph as one observed by hooks from `@kiranojhanp/signalry/react`, in both
 ESM and CJS. `tests/package/cross-entry.test.tsx` covers this and runs after the
 build in CI.
 

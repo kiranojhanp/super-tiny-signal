@@ -52,4 +52,4 @@ internals, the reference pages explain how the runtime works.
 - `computed` is lazy and read-only; it recalculates when read after a change.
 - `asyncComputed` keeps the last successful value and cancels the old request.
 - Stores combine state with functions, backed by signals.
-- React hooks live in `signalry/react`; devtools are opt-in.
+- React hooks live in `@kiranojhanp/signalry/react`; devtools are opt-in.

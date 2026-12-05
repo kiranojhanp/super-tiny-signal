@@ -23,28 +23,28 @@ import {
   type ComputedFn,
   type Owner,
   type ReadonlySignal,
-} from "signalry/core";
+} from "@kiranojhanp/signalry/core";
 import {
   createStore as createCoreStore,
   type PersistApi,
   type Store,
-} from "signalry/store";
+} from "@kiranojhanp/signalry/store";
 import {
   createIndexedDBStorage,
   createJSONStorage,
   persist,
   type PersistenceOptions,
   type StorageAdapter,
-} from "signalry/persist";
-import { bindAttr, bindText, effectOn, on } from "signalry/dom";
-import { useEffect, useMemo, useState } from "signalry/hooks";
+} from "@kiranojhanp/signalry/persist";
+import { bindAttr, bindText, effectOn, on } from "@kiranojhanp/signalry/dom";
+import { useEffect, useMemo, useState } from "@kiranojhanp/signalry/hooks";
 import {
   Provider,
   useAsyncComputed,
   useHydrateStore,
   useSignalValue,
   useStoreSelector,
-} from "signalry/react";
+} from "@kiranojhanp/signalry/react";
 import {
   devtools,
   getDevtoolsBus,
@@ -53,13 +53,13 @@ import {
   type DevtoolsBus,
   type DevtoolsEvent,
   type DevtoolsStore,
-} from "signalry/devtools";
+} from "@kiranojhanp/signalry/devtools";
 import {
   createStore as createRootStore,
   signal as rootSignal,
   type ComputedSignal,
   type Store as RootStore,
-} from "signalry";
+} from "@kiranojhanp/signalry";
 
 const count = signal(0);
 const doubled = computed(() => count.value * 2);
