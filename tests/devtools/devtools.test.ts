@@ -167,6 +167,34 @@ describe("devtools action naming", () => {
 });
 
 describe("devtools Redux connection", () => {
+  test("finds the extension on globalThis when a window object exists", () => {
+    const globals = globalThis as Record<string, unknown>;
+    const previousWindow = globals.window;
+
+    globals.window = {};
+    try {
+      const initialized: unknown[] = [];
+      globals.__REDUX_DEVTOOLS_EXTENSION__ = {
+        connect: () => ({
+          init: (state: unknown) => initialized.push(state),
+          send: () => {},
+          subscribe: () => {},
+        }),
+      };
+
+      const store = createStore(() => ({ count: 0 }));
+      devtools(store, { name: "counter" });
+
+      expect(initialized).toEqual([{ count: 0 }]);
+    } finally {
+      if (previousWindow === undefined) {
+        delete globals.window;
+      } else {
+        globals.window = previousWindow;
+      }
+    }
+  });
+
   test("sends actions and supports time travel by replaying setState", () => {
     const sent: Array<{ type: string }> = [];
     const initialized: unknown[] = [];

@@ -147,16 +147,21 @@ function nowMs(): number {
 }
 
 function getReduxExtension(): ReduxDevtoolsExtension | null {
-  const target = (
-    typeof window !== "undefined" ? window : globalThis
-  ) as Record<string, unknown>;
-  const extension = target.__REDUX_DEVTOOLS_EXTENSION__;
-  if (
-    extension !== null &&
-    typeof extension === "object" &&
-    typeof (extension as ReduxDevtoolsExtension).connect === "function"
-  ) {
-    return extension as ReduxDevtoolsExtension;
+  const targets: Array<Record<string, unknown>> = [];
+  if (typeof window !== "undefined") {
+    targets.push(window as unknown as Record<string, unknown>);
+  }
+  targets.push(globalThis as unknown as Record<string, unknown>);
+
+  for (const target of targets) {
+    const extension = target.__REDUX_DEVTOOLS_EXTENSION__;
+    if (
+      extension !== null &&
+      typeof extension === "object" &&
+      typeof (extension as ReduxDevtoolsExtension).connect === "function"
+    ) {
+      return extension as ReduxDevtoolsExtension;
+    }
   }
   return null;
 }
