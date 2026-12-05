@@ -1,9 +1,5 @@
 <div align="center">
 
-# signalry
-
-**Reactive state for TypeScript, without the boilerplate.**
-
 <img src="https://raw.githubusercontent.com/kiranojhanp/signalry/main/assets/banner.png" alt="Signalry: reactive state for TypeScript" width="100%" />
 
 [![npm version](https://img.shields.io/npm/v/@kiranojhanp/signalry.svg?style=flat)](https://www.npmjs.com/package/@kiranojhanp/signalry)
