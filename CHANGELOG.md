@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-05
+
+This is the next release after `0.1.2`. It supersedes the stale `0.2.0` tarball
+that exists on npm from an earlier build; `0.1.2` remains the previous `latest`.
+
 ### Performance
 
 - `store.getState()` now returns a cached snapshot until a write invalidates it.
